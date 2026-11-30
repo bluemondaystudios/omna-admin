@@ -39,6 +39,7 @@ export function BookingForm({ appointment, defaults, onDone }: { appointment?: A
   const [reason, setReason] = useState(appointment?.reason ?? '');
   const [source, setSource] = useState<BookingSource>(appointment?.source ?? 'phone');
   const [notes, setNotes] = useState(appointment?.notes ?? '');
+  const [visitAddress, setVisitAddress] = useState(appointment?.visit_address ?? '');
   const [error, setError] = useState<string | null>(null);
 
   const patient = usePatient(patientId ?? undefined);
@@ -59,7 +60,7 @@ export function BookingForm({ appointment, defaults, onDone }: { appointment?: A
     const ok = await attempt(async () => {
       id = await save.mutateAsync({
         id: appointment?.id, starts_at: startsAt, duration_minutes: duration, kind, clinician_id: clinician || null, reason: reason.trim() || null,
-        source, notes: notes.trim() || null,
+        source, notes: notes.trim() || null, visit_address: kind === 'home_visit' ? visitAddress.trim() || null : null,
         patient_id: caller ? null : patientId, caller_name: caller ? callerName.trim() : null, caller_phone: caller ? callerPhone.trim() || null : null,
         ...(appointment ? {} : { status: 'booked' as const }),
       });
@@ -126,6 +127,11 @@ export function BookingForm({ appointment, defaults, onDone }: { appointment?: A
           <button key={k} type="button" role="radio" aria-checked={kind === k} className={`seg${kind === k ? ' is-active' : ''}`} onClick={() => setKind(k)}>{KIND_LABELS[k]}</button>
         ))}
       </div>
+      {kind === 'home_visit' ? (
+        <Field id="bk-address" label="Visit address" optional hint="Leave empty to use the patient's home address. Fill in for a care home, a relative's house, or a caller.">
+          <textarea id="bk-address" className="input" rows={2} value={visitAddress} onChange={(e) => setVisitAddress(e.target.value)} />
+        </Field>
+      ) : null}
       <Field id="bk-reason" label="Reason" optional hint="What the patient said, e.g. “repeat script”">
         <input id="bk-reason" className="input" autoComplete="off" value={reason} onChange={(e) => setReason(e.target.value)} />
       </Field>

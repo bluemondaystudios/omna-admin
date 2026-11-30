@@ -621,6 +621,22 @@ select pg_temp.ok(exists (select 1 from access_log where action = 'view_actions'
 select pg_temp.ok((select jsonb_array_length(r -> 'case_conferences') = 1 and jsonb_array_length(r -> 'case_actions') = 2 from (select backup_restricted_data() r) x),
                   'the clinical director''s backup includes conferences and actions');
 
+-- ===== Supabase refuses DELETE or UPDATE without WHERE (safeupdate), even inside functions =====
+select pg_temp.ok(not exists (
+  select 1 from pg_proc
+  where pronamespace = 'public'::regnamespace
+    and (prosrc ~* '\mdelete\s+from\s+[a-z0-9_.]+\s*;' or prosrc ~* '\mupdate\s+[a-z0-9_.]+\s+set\s+[^;]*?;' and prosrc !~* '\mupdate\s+[a-z0-9_.]+\s+set\s+[^;]*\mwhere\M[^;]*;')),
+  'no database function deletes or updates without a WHERE clause (Supabase would refuse it)');
+
+-- ===== Omnacare phase 2: visit addresses on bookings =====
+select pg_temp.sign_in('00000000-0000-0000-0000-00000000000c');
+insert into appointments (id, patient_id, starts_at, kind, visit_address) values
+  ('40000000-0000-0000-0000-000000000009', 'a0000000-0000-0000-0000-000000000001', now() + interval '3 days', 'home_visit', 'Sunrise Care Home, room 12, Benoni');
+select pg_temp.ok((select visit_address = 'Sunrise Care Home, room 12, Benoni' from appointments where id = '40000000-0000-0000-0000-000000000009'), 'reception records where a home visit happens');
+select pg_temp.expect_error($q$ update appointments set visit_address = '   ' where id = '40000000-0000-0000-0000-000000000009' $q$, 'visit_address');
+select pg_temp.sign_in('00000000-0000-0000-0000-0000000000ff');
+select pg_temp.ok((select count(*) from appointments) = 0, 'a stranger sees no bookings or addresses');
+
 -- ===== Deactivated staff lose access =====
 reset role;
 update public.staff set active = false where user_id = '00000000-0000-0000-0000-00000000000e';

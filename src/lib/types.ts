@@ -307,8 +307,9 @@ export interface Appointment {
   source: import('./diary').BookingSource;
   encounter_id: string | null;
   notes: string | null;
+  visit_address?: string | null;
   created_at: string;
-  patients?: Pick<Patient, 'first_name' | 'last_name' | 'preferred_name' | 'file_no' | 'phone'> | null;
+  patients?: (Pick<Patient, 'first_name' | 'last_name' | 'preferred_name' | 'file_no' | 'phone'> & { address?: string | null }) | null;
 }
 
 export type PlanStatus = 'active' | 'completed' | 'discharged';
