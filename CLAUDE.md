@@ -54,7 +54,7 @@ As KN Physio and Vitastar: React + Vite + TypeScript PWA on GitHub Pages; Supaba
 
 React 19, Vite, TypeScript (strict), React Router (hash router), `@supabase/supabase-js` v2 (PKCE), TanStack Query, react-hook-form + zod, jsPDF + autotable, fflate, vite-plugin-pwa, Vitest, `@fontsource/lato` and `@fontsource-variable/montserrat`. Plain CSS with custom properties (token names kept from Vitastar so the CSS is shared: `--navy` is the main action, `--navy-deep` the top bar, `--gold` the light accent, `--purple` the discipline label).
 
-**Carried over:** access-log noise (the clinical record query has `staleTime` 60s, no refetch on focus); `attempt()` around `mutateAsync`; jsPDF can't draw `Intl`'s special spaces (`plainSpaces`); inputs at 16px or more; MFA re-checks keyed on `aal`; `safeSvgDataUrl()` for the MFA QR code. `ReferrerPicker` renders its sheet in a portal and stops submit events, so it works inside other forms.
+**Carried over:** access-log noise (the clinical record query has `staleTime` 60s, no refetch on focus); `attempt()` around `mutateAsync`; jsPDF can't draw `Intl`'s special spaces (`plainSpaces`); inputs at 16px or more; MFA re-checks keyed on `aal`; `safeSvgDataUrl()` for the MFA QR code. **Supabase refuses `DELETE`/`UPDATE` without `WHERE`** (safeupdate), even inside functions: use `where true` to mean every row. `db_tests.sql` checks every function for it, and the fake refuses a `WHERE`-less delete (migration `0013_icd10_import_fix.sql` fixed the ICD-10 import). `ReferrerPicker` renders its sheet in a portal and stops submit events, so it works inside other forms.
 
 ## 6. Repo layout
 
@@ -63,7 +63,7 @@ src/lib/            supabase, money, dates, phone, roles, disciplines, progress,
 src/lib/pdf/        invoicePdf, programmePdf, letterPdf (+ tests)
 src/features/       auth, dashboard, patients, clinical, exercises, referrals, billing, diary, expenses, reports, backup, settings, staff, logs, more
 src/ui/             AppShell, Logo, Icon, Sheet, EmptyState, PageHeader, Field, Icd10Picker…
-supabase/migrations 0001–0010 (from KN Physio, with Omnacare defaults), 0011_disciplines.sql, 0012_team.sql
+supabase/migrations 0001–0010 (from KN Physio, with Omnacare defaults), 0011_disciplines.sql, 0012_team.sql, 0013_icd10_import_fix.sql
 supabase/tests      supabase_stub.sql (NEVER on the real project), db_tests.sql
 supabase/setup      all-migrations.sql (generated), add-first-staff.sql, run-from-github.sql
 e2e/phase0–8.cjs    walkthroughs inherited from KN Physio (test names and wording from there; they check shared features)

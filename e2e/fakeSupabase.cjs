@@ -700,6 +700,7 @@ function createFakeSupabase({ today, as = 'doctor' }) {
         return finish(rows, select);
       }
       if (method === 'DELETE') {
+        if (filters.length === 0) throw new DbError('DELETE requires a WHERE clause', 400, '21000');   // Supabase's safeupdate guard
         const rows = db[name].filter((r) => filters.every((f) => f(r)));
         let deleted = rows;
         if (name === 'invoices') deleted = rows.filter((r) => r.status === 'draft');

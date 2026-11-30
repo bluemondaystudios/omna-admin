@@ -621,6 +621,13 @@ select pg_temp.ok(exists (select 1 from access_log where action = 'view_actions'
 select pg_temp.ok((select jsonb_array_length(r -> 'case_conferences') = 1 and jsonb_array_length(r -> 'case_actions') = 2 from (select backup_restricted_data() r) x),
                   'the clinical director''s backup includes conferences and actions');
 
+-- ===== Supabase refuses DELETE or UPDATE without WHERE (safeupdate), even inside functions =====
+select pg_temp.ok(not exists (
+  select 1 from pg_proc
+  where pronamespace = 'public'::regnamespace
+    and (prosrc ~* '\mdelete\s+from\s+[a-z0-9_.]+\s*;' or prosrc ~* '\mupdate\s+[a-z0-9_.]+\s+set\s+[^;]*?;' and prosrc !~* '\mupdate\s+[a-z0-9_.]+\s+set\s+[^;]*\mwhere\M[^;]*;')),
+  'no database function deletes or updates without a WHERE clause (Supabase would refuse it)');
+
 -- ===== Deactivated staff lose access =====
 reset role;
 update public.staff set active = false where user_id = '00000000-0000-0000-0000-00000000000e';
