@@ -9,7 +9,7 @@ do $$
 declare
   r extensions.http_response;
 begin
-  r := extensions.http_get('https://raw.githubusercontent.com/bluemondaystudios/omna-admin/221c5619bccb522eb717339daa4d5a7b8a2423d5/supabase/setup/all-migrations.sql');
+  r := extensions.http_get('https://raw.githubusercontent.com/bluemondaystudios/omna-admin/a781b6277b4cf641321815e71e6276d4c1d9e463/supabase/setup/all-migrations.sql');
   if r.status <> 200 or r.content not like '%-- 0007_mfa_switch.sql%' then
     raise exception 'Could not download the setup file (status %). Nothing was changed.', r.status;
   end if;
