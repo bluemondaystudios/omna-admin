@@ -1,3 +1,4 @@
+import { MyActions } from '../team/MyActions';
 import { Link } from 'react-router';
 import { useStaff } from '../auth/StaffContext';
 import { EmptyState } from '../../ui/EmptyState';
@@ -44,6 +45,8 @@ export function HomePage() {
       </div>
 
       <TodayAppointments />
+
+      <MyActions />
 
       {visits.data && visits.data.length > 0 ? (
         <section className="section">

@@ -568,6 +568,59 @@ update staff set discipline = 'occupational_therapy', job_title = 'Occupational 
 select pg_temp.ok((select discipline = 'occupational_therapy' from staff_list() where display_name = 'Sr Dube'), 'an admin sets a clinician''s discipline');
 select pg_temp.expect_error($q$ select add_staff('nobody@example.com', 'Nobody', 'clinician', false, null, 'speech_therapy', 'Speech Therapist') $q$, 'no login');
 
+-- ===== Omnacare phase 1: case conferences and team actions =====
+select pg_temp.sign_in('00000000-0000-0000-0000-00000000000c');
+select pg_temp.expect_error($q$ select save_conference(null, 'a0000000-0000-0000-0000-000000000001', current_date, '{}', null, 'x', null, '[]') $q$, 'clinicians only');
+select pg_temp.expect_error($q$ select * from case_conferences $q$, 'permission denied');
+
+select pg_temp.sign_in('00000000-0000-0000-0000-00000000000d');
+create temp table t_conf (id uuid);
+grant all on t_conf to authenticated;
+insert into t_conf select id from save_conference(null, 'a0000000-0000-0000-0000-000000000001', current_date,
+  array['00000000-0000-0000-0000-00000000000d', '00000000-0000-0000-0000-00000000000e']::uuid[], 'Daughter (Mrs Ndlovu)',
+  'Draft', null, '[{"description":"Draft action","discipline":"physiotherapy","assigned_to":"00000000-0000-0000-0000-00000000000d"}]');
+select pg_temp.expect_error($q$ select save_conference(null, 'a0000000-0000-0000-0000-000000000001', current_date, array['00000000-0000-0000-0000-0000000000ff']::uuid[], null, 'x', null, '[]') $q$, 'staff members');
+select pg_temp.expect_error($q$ select save_conference(null, 'a0000000-0000-0000-0000-000000000001', current_date + 1, '{}', null, 'x', null, '[]') $q$, 'future');
+
+-- The nurse can't see or edit the doctor's draft
+select pg_temp.sign_in('00000000-0000-0000-0000-00000000000e');
+select pg_temp.ok(jsonb_array_length(patient_clinical_record('a0000000-0000-0000-0000-000000000001') -> 'conferences') = 0, 'another clinician cannot see a draft case conference');
+select pg_temp.expect_error(format($q$ select save_conference(%L, 'a0000000-0000-0000-0000-000000000001', current_date, '{}', null, 'hijack', null, '[]') $q$, (select id from t_conf)), 'Only the person');
+select pg_temp.expect_error(format($q$ select finalise_conference(%L) $q$, (select id from t_conf)), 'Only the person');
+
+select pg_temp.sign_in('00000000-0000-0000-0000-00000000000d');
+select save_conference((select id from t_conf), 'a0000000-0000-0000-0000-000000000001', current_date,
+  array['00000000-0000-0000-0000-00000000000d', '00000000-0000-0000-0000-00000000000e']::uuid[], 'Daughter (Mrs Ndlovu)',
+  'Swallow improving; walking 20 m with frame.', 'Continue both plans for 4 weeks.',
+  '[{"description":"Progress to soft diet trial","discipline":"speech_audiology","assigned_to":"00000000-0000-0000-0000-00000000000e","due_on":"2030-01-01"},
+    {"description":"Stair practice","discipline":"physiotherapy","assigned_to":"00000000-0000-0000-0000-00000000000d"},
+    {"description":"   "}]');
+select pg_temp.expect_error($q$ select set_action_done((select id from (select (jsonb_array_elements(jsonb_array_elements(patient_clinical_record('a0000000-0000-0000-0000-000000000001') -> 'conferences') -> 'actions') ->> 'id')::uuid id) x limit 1), true) $q$, 'finalised yet');
+select pg_temp.ok((select finalised_at is not null from finalise_conference((select id from t_conf))), 'the conference is finalised');
+select pg_temp.expect_error(format($q$ select save_conference(%L, 'a0000000-0000-0000-0000-000000000001', current_date, '{}', null, 'changed', null, '[]') $q$, (select id from t_conf)), 'cannot be changed');
+select pg_temp.expect_error(format($q$ select delete_draft_conference(%L) $q$, (select id from t_conf)), 'cannot be changed');
+select pg_temp.expect_error($q$ select finalise_conference(id) from save_conference(null, 'a0000000-0000-0000-0000-000000000001', current_date, '{}', null, '  ', null, '[]') $q$, 'Write what was discussed');
+select delete_draft_conference(id) from save_conference(null, 'a0000000-0000-0000-0000-000000000001', current_date, '{}', null, 'scratch', null, '[]');
+
+select pg_temp.sign_in('00000000-0000-0000-0000-00000000000e');
+select pg_temp.ok((select jsonb_array_length(c -> 'actions') = 2 and jsonb_array_length(c -> 'attendee_names') = 2 and c ->> 'author_name' = 'Dr Test'
+                   from (select jsonb_array_elements(patient_clinical_record('a0000000-0000-0000-0000-000000000001') -> 'conferences') c) x),
+                  'the team sees the finalised conference, who attended, and its actions (blank ones dropped)');
+select pg_temp.ok((select count(*) = 1 and bool_and(description = 'Progress to soft diet trial') from my_open_actions()), 'each clinician sees their own open actions');
+select pg_temp.ok((select done_at is not null from set_action_done((select id from my_open_actions()), true)), 'an action is ticked off');
+select pg_temp.ok(not exists (select 1 from my_open_actions()), 'done actions leave the list');
+reset role;
+select pg_temp.expect_error($q$ update case_actions set description = 'rewritten' $q$, 'only ticked off');
+select pg_temp.expect_error($q$ delete from case_conferences $q$, 'cannot be changed');
+set role authenticated;
+select pg_temp.sign_in('00000000-0000-0000-0000-00000000000f');
+select pg_temp.expect_error($q$ select my_open_actions() $q$, 'clinicians only');
+select pg_temp.ok((select r -> 'case_conferences' = 'null'::jsonb from (select backup_restricted_data() r) x), 'a non-clinical admin''s backup has no case conferences');
+select pg_temp.sign_in('00000000-0000-0000-0000-00000000000d');
+select pg_temp.ok(exists (select 1 from access_log where action = 'view_actions'), 'looking at open actions is logged');
+select pg_temp.ok((select jsonb_array_length(r -> 'case_conferences') = 1 and jsonb_array_length(r -> 'case_actions') = 2 from (select backup_restricted_data() r) x),
+                  'the clinical director''s backup includes conferences and actions');
+
 -- ===== Deactivated staff lose access =====
 reset role;
 update public.staff set active = false where user_id = '00000000-0000-0000-0000-00000000000e';

@@ -154,6 +154,7 @@ export interface ClinicalRecord {
   measures: OutcomeMeasure[];
   programmes: HomeProgramme[];
   letters: ReportLetter[];
+  conferences?: CaseConference[];
 }
 
 export interface AccessLogEntry {
@@ -456,4 +457,53 @@ export interface ReportLetter {
   author: string;
   created_at: string;
   last_sent_at: string | null;
+}
+
+export interface CaseAction {
+  id: string;
+  conference_id: string;
+  patient_id: string;
+  position: number;
+  description: string;
+  discipline: string | null;
+  assigned_to: string | null;
+  assigned_name: string | null;
+  due_on: string | null;
+  done_at: string | null;
+  done_by: string | null;
+}
+
+export interface CaseConference {
+  id: string;
+  patient_id: string;
+  held_on: string;
+  attendees: string[];
+  attendee_names: string[];
+  others: string | null;
+  discussion: string;
+  decisions: string | null;
+  author: string;
+  author_name: string | null;
+  created_at: string;
+  updated_at: string;
+  finalised_at: string | null;
+  actions: CaseAction[];
+}
+
+export interface ActionInput {
+  description: string;
+  discipline: string | null;
+  assigned_to: string | null;
+  due_on: string | null;
+}
+
+export interface MyAction {
+  id: string;
+  patient_id: string;
+  patient_name: string;
+  file_no: string | null;
+  description: string;
+  discipline: string | null;
+  due_on: string | null;
+  held_on: string;
 }

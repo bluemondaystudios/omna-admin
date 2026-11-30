@@ -3,7 +3,7 @@ import { requireSupabase } from './supabase';
 import { searchTerms } from './search';
 import { compressPhoto } from './images';
 import { extensionFor, MAX_UPLOAD_BYTES } from './documentKinds';
-import type { LetterKind, LetterTextKey, Referrer, ReportLetter } from './types';
+import type { ActionInput, CaseConference, LetterKind, LetterTextKey, MyAction, Referrer, ReportLetter } from './types';
 import type { Exercise, HomeProgramme, MeasureInput, PlanStatus, ProgrammeItem, TreatmentPlan } from './types';
 import type { AccessLogEntry, Appointment, BillingItem, Expense, Claim, ClinicalNote, ClinicalRecord, DocumentKind, Encounter, InvoiceBalance, InvoiceLine, InvoiceWithDetails, Membership, Patient, PatientDocument, Payment, PracticeSettings, Scheme, StaffMember } from './types';
 import type { Icd10Code } from './icd10';
@@ -660,6 +660,86 @@ export function useCreateLetter() {
 export async function recordLetterSent(id: string): Promise<void> {
   const { error } = await requireSupabase().rpc('record_letter_sent', { p_id: id });
   if (error) throw error;
+}
+
+// ---------------------------------------------------------------------------
+// Case conferences and team actions (clinical: logged functions)
+// ---------------------------------------------------------------------------
+
+export interface ConferenceInput {
+  id: string | null;
+  patientId: string;
+  heldOn: string;
+  attendees: string[];
+  others: string;
+  discussion: string;
+  decisions: string;
+  actions: ActionInput[];
+}
+
+/** Saves the draft; with finalise, then makes it permanent. Returns the conference id. */
+export function useSaveConference() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (v: ConferenceInput & { finalise?: boolean }) => {
+      const sb = requireSupabase();
+      const { data, error } = await sb.rpc('save_conference', {
+        p_id: v.id, p_patient_id: v.patientId, p_held_on: v.heldOn, p_attendees: v.attendees, p_others: v.others,
+        p_discussion: v.discussion, p_decisions: v.decisions, p_actions: v.actions,
+      });
+      if (error) throw error;
+      const id = (data as CaseConference).id;
+      if (v.finalise) {
+        const f = await sb.rpc('finalise_conference', { p_id: id });
+        if (f.error) throw f.error;
+      }
+      return id;
+    },
+    onSuccess: (_d, v) => {
+      void qc.invalidateQueries({ queryKey: ['clinical', v.patientId] });
+      void qc.invalidateQueries({ queryKey: ['my-actions'] });
+    },
+  });
+}
+
+export function useDeleteDraftConference() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (v: { id: string; patientId: string }) => {
+      const { error } = await requireSupabase().rpc('delete_draft_conference', { p_id: v.id });
+      if (error) throw error;
+    },
+    onSuccess: (_d, v) => void qc.invalidateQueries({ queryKey: ['clinical', v.patientId] }),
+  });
+}
+
+export function useSetActionDone() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (v: { id: string; patientId: string; done: boolean }) => {
+      const { error } = await requireSupabase().rpc('set_action_done', { p_id: v.id, p_done: v.done });
+      if (error) throw error;
+    },
+    onSuccess: (_d, v) => {
+      void qc.invalidateQueries({ queryKey: ['clinical', v.patientId] });
+      void qc.invalidateQueries({ queryKey: ['my-actions'] });
+    },
+  });
+}
+
+/** The signed-in clinician's open actions (logged when there are any), for Today. */
+export function useMyOpenActions(enabled: boolean) {
+  return useQuery({
+    queryKey: ['my-actions'],
+    enabled,
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
+    queryFn: async () => {
+      const { data, error } = await requireSupabase().rpc('my_open_actions');
+      if (error) throw error;
+      return data as MyAction[];
+    },
+  });
 }
 
 // ---------------------------------------------------------------------------

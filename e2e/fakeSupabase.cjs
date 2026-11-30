@@ -36,6 +36,8 @@ function createFakeSupabase({ today, as = 'doctor' }) {
     treatment_plans: [],
     exercises: [],
     referrers: [],
+    case_conferences: [],
+    case_actions: [],
     report_letters: [],
     home_programmes: [],
     home_programme_items: [],
@@ -255,6 +257,8 @@ function createFakeSupabase({ today, as = 'doctor' }) {
         home_programmes: clin ? db.home_programmes : null,
         home_programme_items: clin ? db.home_programme_items : null,
         report_letters: clin ? db.report_letters : null,
+        case_conferences: clin ? db.case_conferences.filter((c) => c.finalised_at) : null,
+        case_actions: clin ? db.case_actions.filter((a) => db.case_conferences.find((c) => c.id === a.conference_id)?.finalised_at) : null,
       };
     },
     check_in_appointment: ({ p_appointment_id }) => {
@@ -304,7 +308,11 @@ function createFakeSupabase({ today, as = 'doctor' }) {
         .sort((a, b) => (a.status === 'active') !== (b.status === 'active') ? (a.status === 'active' ? -1 : 1) : (a.created_at < b.created_at ? 1 : -1))
         .map((hp) => ({ ...hp, items: db.home_programme_items.filter((i) => i.programme_id === hp.id).sort((a, b) => a.position - b.position) }));
       const letters = db.report_letters.filter((l) => l.patient_id === p_patient_id).sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
-      return { summary: db.patient_clinical.find((c) => c.patient_id === p_patient_id) ?? null, notes, plans, measures, programmes, letters };
+      const conferences = db.case_conferences.filter((c) => c.patient_id === p_patient_id && (c.finalised_at || c.author === me.id))
+        .sort((a, b) => (a.held_on + a.created_at < b.held_on + b.created_at ? 1 : -1))
+        .map((c) => ({ ...c, author_name: authorName(c.author), attendee_names: db.staff.filter((x) => c.attendees.includes(x.user_id)).map((x) => x.display_name).sort(),
+          actions: db.case_actions.filter((a) => a.conference_id === c.id).sort((a, b) => a.position - b.position).map((a) => ({ ...a, assigned_name: authorName(a.assigned_to) })) }));
+      return { summary: db.patient_clinical.find((c) => c.patient_id === p_patient_id) ?? null, notes, plans, measures, programmes, letters, conferences };
     },
     save_plan: ({ p_id, p_patient_id, p_condition, p_icd10_codes, p_goals, p_planned_sessions, p_started_on, p_referrer_id, p_discipline }) => {
       clinicianOnly();
@@ -425,6 +433,59 @@ function createFakeSupabase({ today, as = 'doctor' }) {
       l.last_sent_at = now();
       log(l.patient_id, 'send_report', `${l.kind} report`);
       return l.last_sent_at;
+    },
+    save_conference: ({ p_id, p_patient_id, p_held_on, p_attendees, p_others, p_discussion, p_decisions, p_actions }) => {
+      clinicianOnly();
+      if ((p_held_on ?? today) > today) throw new DbError('A case conference cannot be dated in the future');
+      let c;
+      const fields = { held_on: p_held_on ?? today, attendees: p_attendees ?? [], others: p_others && p_others.trim() ? p_others.trim() : null, discussion: p_discussion ?? '', decisions: p_decisions && p_decisions.trim() ? p_decisions.trim() : null };
+      if (p_id) {
+        c = db.case_conferences.find((x) => x.id === p_id);
+        if (!c || c.author !== me.id || c.patient_id !== p_patient_id) throw new DbError('Only the person who started a case conference can edit it');
+        if (c.finalised_at) throw new DbError('A finalised case conference cannot be changed or deleted. Record a new one.');
+        Object.assign(c, fields, { updated_at: now() });
+        db.case_actions = db.case_actions.filter((a) => a.conference_id !== p_id);
+      } else {
+        c = { id: uuid(), patient_id: p_patient_id, ...fields, author: me.id, created_at: now(), updated_at: now(), finalised_at: null };
+        db.case_conferences.push(c);
+      }
+      (p_actions ?? []).filter((x) => (x.description ?? '').trim()).forEach((x, i) => db.case_actions.push({ id: uuid(), conference_id: c.id, patient_id: p_patient_id, position: i,
+        description: x.description.trim(), discipline: x.discipline || null, assigned_to: x.assigned_to || null, due_on: x.due_on || null, done_at: null, done_by: null }));
+      return { ...c };
+    },
+    finalise_conference: ({ p_id }) => {
+      clinicianOnly();
+      const c = db.case_conferences.find((x) => x.id === p_id);
+      if (!c || c.author !== me.id) throw new DbError('Only the person who started a case conference can finalise it');
+      if (c.finalised_at) throw new DbError('A finalised case conference cannot be changed or deleted. Record a new one.');
+      if (!c.discussion.trim()) throw new DbError('Write what was discussed before finalising');
+      c.finalised_at = now();
+      return { ...c };
+    },
+    delete_draft_conference: ({ p_id }) => {
+      clinicianOnly();
+      const c = db.case_conferences.find((x) => x.id === p_id);
+      if (!c || c.author !== me.id) throw new DbError('Only the person who started a case conference can delete the draft');
+      if (c.finalised_at) throw new DbError('A finalised case conference cannot be changed or deleted. Record a new one.');
+      db.case_conferences = db.case_conferences.filter((x) => x !== c);
+      db.case_actions = db.case_actions.filter((a) => a.conference_id !== p_id);
+      return null;
+    },
+    set_action_done: ({ p_id, p_done }) => {
+      clinicianOnly();
+      const a = db.case_actions.find((x) => x.id === p_id);
+      if (!a || !db.case_conferences.find((c) => c.id === a.conference_id)?.finalised_at) throw new DbError("Action not found, or its case conference isn't finalised yet");
+      Object.assign(a, p_done ? { done_at: now(), done_by: me.id } : { done_at: null, done_by: null });
+      return { ...a };
+    },
+    my_open_actions: () => {
+      clinicianOnly();
+      const rows = db.case_actions.filter((a) => a.assigned_to === me.id && !a.done_at && db.case_conferences.find((c) => c.id === a.conference_id)?.finalised_at)
+        .map((a) => { const c = db.case_conferences.find((x) => x.id === a.conference_id); const p = db.patients.find((x) => x.id === a.patient_id);
+          return { id: a.id, patient_id: a.patient_id, patient_name: `${p.first_name} ${p.last_name}`, file_no: p.file_no, description: a.description, discipline: a.discipline, due_on: a.due_on, held_on: c.held_on }; })
+        .sort((x, y) => (x.due_on ?? '9999').localeCompare(y.due_on ?? '9999'));
+      if (rows.length) log(null, 'view_actions', 'My open actions');
+      return rows;
     },
     delete_measure: ({ p_id }) => {
       clinicianOnly();

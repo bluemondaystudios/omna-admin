@@ -1,3 +1,12 @@
+import { openActions, plansByDiscipline } from '../../lib/team';
+import type { CaseConference, TreatmentPlan } from '../../lib/types';
+
+function teamLine(plans: TreatmentPlan[], conferences: CaseConference[]): string {
+  const d = plansByDiscipline(plans).length;
+  const a = openActions(conferences).length;
+  return `${d} discipline${d === 1 ? '' : 's'} with active plans · ${a} open action${a === 1 ? '' : 's'} · case conferences`;
+}
+
 import { useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router';
 import { useClinicalRecord, useEncounters, usePatient, useSaveClinicalSummary } from '../../lib/api';
@@ -112,6 +121,15 @@ export function ClinicalRecordPage() {
       <PageHeader title={patientName(p)} back={`/patients/${p.id}`} sub={[p.file_no, ageSex(p, todayISO()), 'Clinical record'].filter(Boolean).join(' · ')}>
         <Link className="btn btn-primary btn-sm" to={`/patients/${p.id}/notes/new`}><Icon name="plus" size={20} /> Note</Link>
       </PageHeader>
+
+      <Link to={`/patients/${p.id}/team`} className="card list-row team-link">
+        <span className="list-icon"><Icon name="users" /></span>
+        <span className="list-main wrap">
+          <strong>Team view</strong>
+          <span className="muted small">{teamLine(record.data.plans ?? [], record.data.conferences ?? [])}</span>
+        </span>
+        <Icon name="chevron" className="muted" />
+      </Link>
 
       {summary?.allergies ? (
         <div className="allergy" role="note"><Icon name="alert" /> <span>Allergies: {summary.allergies}</span></div>

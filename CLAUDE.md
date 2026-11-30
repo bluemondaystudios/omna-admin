@@ -63,11 +63,12 @@ src/lib/            supabase, money, dates, phone, roles, disciplines, progress,
 src/lib/pdf/        invoicePdf, programmePdf, letterPdf (+ tests)
 src/features/       auth, dashboard, patients, clinical, exercises, referrals, billing, diary, expenses, reports, backup, settings, staff, logs, more
 src/ui/             AppShell, Logo, Icon, Sheet, EmptyState, PageHeader, Field, Icd10Picker…
-supabase/migrations 0001–0010 (from KN Physio, with Omnacare defaults), 0011_disciplines.sql
+supabase/migrations 0001–0010 (from KN Physio, with Omnacare defaults), 0011_disciplines.sql, 0012_team.sql
 supabase/tests      supabase_stub.sql (NEVER on the real project), db_tests.sql
 supabase/setup      all-migrations.sql (generated), add-first-staff.sql, run-from-github.sql
 e2e/phase0–8.cjs    walkthroughs inherited from KN Physio (test names and wording from there; they check shared features)
 e2e/omna0.cjs       Omnacare: brand, disciplines on staff, plans, notes and letters
+e2e/omna1.cjs       Omnacare: team view, case conferences, actions, My actions
 ```
 
 ## 7. Setup (developer)
@@ -85,7 +86,7 @@ GitHub: Pages from Actions, custom domain `admin.omnacare.co.za`; Variables `VIT
 ## 9. Phases
 
 - **Phase 0 (done): the Omnacare version.** Copied from KN Physio 1.3.0. Rebranded (name, logo, colours, Lato and Montserrat, icons, PDF colours), practice defaults (address, phone, email, no practice number yet, `OC-` file numbers, 30-day terms, footer "Bringing rehabilitation home", Mon–Fri 09:00–17:00, home visit as the default visit and booking type, reminder text "your home visit from…"). Migration `0011_disciplines.sql`: `staff.discipline` and `staff.job_title` (in `staff_list()` and `add_staff()`), `treatment_plans.discipline` (a new plan takes its author's; `save_plan()` gains `p_discipline`), the clinical record names each note's author discipline and each plan's author, and letters print the author's job title and the plan's discipline ("discharged from speech therapy and audiology"). Starter ICD-10 list widened (stroke, TBI, dysphagia, aphasia, dysarthria, hearing loss, tinnitus, OT and speech encounter codes); outcome scales add Barthel, Berg, MoCA, FOIS and pure-tone average. Staff screen: discipline and title; plan form: discipline; plan card: discipline and author in purple. Wording made team-neutral ("clinicians", not "the doctor").
-- **Phase 1: team case notes.** A team view per patient: each discipline's active plan, goals and latest scores side by side, and case conference notes (date, who attended, decisions, actions per discipline). Clinical.
+- **Phase 1 (done): team case notes.** Migration `0012_team.sql`: `case_conferences` (patient, date, staff attendees, others present, discussion, decisions; a draft is private to its author, then `finalise_conference()` makes it permanent; guard trigger) and `case_actions` (description, discipline, who, due date; after finalising only done/undone can change), `save_conference()` (replaces the draft's actions), `delete_draft_conference()`, `set_action_done()` (any clinician), `my_open_actions()` (logged as `view_actions`). Clinical: no grants; `patient_clinical_record()` returns `conferences` (finalised plus own drafts, with attendee names and actions); clinician backups include finalised ones. App: **Team view** (`/patients/:id/team`, linked from the top of the clinical record): who's involved (from signed notes and plans, with discipline), active plans side by side by discipline with goals and latest scores, open actions with tick-off and overdue marking, case conference list; conference editor and finalised view (`/patients/:id/conferences/new|:id`); **My actions** on Today for clinicians. Logic: `src/lib/team.ts` (tested). Walkthrough `e2e/omna1.cjs`.
 - **Phase 2: visit routes.** Home visits per clinician per day: the day's list in order with addresses, map and Waze links, and the patient's phone. Uses the diary.
 - **Phase 3: funder reports.** Authorisations from medical aids and case managers (number of sessions authorised per discipline, dates, reference), sessions used against them with warnings, and a funder progress report PDF across disciplines.
 
