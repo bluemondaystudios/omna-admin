@@ -71,7 +71,7 @@ function createFakeSupabase({ today, as = 'doctor' }) {
     invoice_lines: () => ({ id: uuid(), position: 0, service_date: null, tariff_code: null, icd10_codes: [], nappi_code: null, quantity: 1 }),
     payments: () => ({ id: uuid(), payer: 'patient', claim_id: null, paid_on: today, method: 'eft', reference: null, notes: null, created_at: now() }),
     claims: () => ({ id: uuid(), submitted_on: today, status: 'submitted', scheme_reference: null, rejection_reason: null, notes: null, created_at: now(), updated_at: now() }),
-    appointments: () => ({ id: uuid(), patient_id: null, caller_name: null, caller_phone: null, duration_minutes: 15, kind: 'in_person', reason: null, clinician_id: null,
+    appointments: () => ({ id: uuid(), patient_id: null, caller_name: null, caller_phone: null, visit_address: null, duration_minutes: 15, kind: 'home_visit', reason: null, clinician_id: null,
       status: 'booked', source: 'phone', encounter_id: null, notes: null, created_at: now(), updated_at: now() }),
     expenses: () => ({ id: uuid(), vat_cents: 0, supplier: null, description: null, payment_method: 'card', receipt_path: null, deleted_at: null, created_at: now(), updated_at: now() }),
     billing_items: () => ({ id: uuid(), tariff_code: null, nappi_code: null, active: true, position: 0, created_at: now(), updated_at: now() }),

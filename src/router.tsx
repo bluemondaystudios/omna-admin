@@ -1,3 +1,4 @@
+import { RoutePage } from './features/route/RoutePage';
 import { TeamPage } from './features/team/TeamPage';
 import { ConferencePage } from './features/team/ConferencePage';
 import { LetterEditorPage } from './features/referrals/LetterEditorPage';
@@ -54,6 +55,7 @@ export const router = createHashRouter([
       { path: 'patients/:id/letters/new', element: <LetterEditorPage /> },
       { path: 'referrers', element: <ReferrersPage /> },
       { path: 'patients/:id/team', element: <TeamPage /> },
+      { path: 'route', element: <RoutePage /> },
       { path: 'patients/:id/conferences/new', element: <ConferencePage /> },
       { path: 'patients/:id/conferences/:conferenceId', element: <ConferencePage /> },
       { path: 'access-log', element: <AccessLogPage /> },

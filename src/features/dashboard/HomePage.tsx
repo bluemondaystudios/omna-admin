@@ -1,3 +1,4 @@
+import { RouteCard } from '../route/RouteCard';
 import { MyActions } from '../team/MyActions';
 import { Link } from 'react-router';
 import { useStaff } from '../auth/StaffContext';
@@ -43,6 +44,8 @@ export function HomePage() {
         <Link to="/patients" className="btn btn-secondary"><Icon name="users" /> Find patient</Link>
         <Link to="/patients/new" className="btn btn-primary"><Icon name="plus" /> New patient</Link>
       </div>
+
+      <RouteCard />
 
       <TodayAppointments />
 

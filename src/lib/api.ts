@@ -1118,7 +1118,7 @@ export function useExpensesSince(fromIso: string) {
 // Appointments diary
 // ---------------------------------------------------------------------------
 
-const APPOINTMENT_SELECT = '*,patients(first_name,last_name,preferred_name,file_no,phone)';
+const APPOINTMENT_SELECT = '*,patients(first_name,last_name,preferred_name,file_no,phone,address)';
 
 /** Bookings starting in [fromIso, toIso), earliest first. */
 export function useAppointments(fromIso: string, toIso: string) {

@@ -520,3 +520,26 @@ details > summary { cursor: pointer; min-height: 32px; }
 .action-card { display: grid; gap: 10px; padding: 14px; margin-bottom: 10px; }
 .attendees { display: grid; gap: 2px; }
 .pad { padding: 14px 16px; margin: 0; }
+
+/* ======================================================================
+   Omnacare phase 2: visit routes
+   ====================================================================== */
+.route-card { margin-bottom: 12px; border-left: 4px solid var(--primary); }
+.route-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
+.route-bar select { flex: 1 1 200px; }
+.route-summary { display: grid; gap: 10px; padding: 14px 16px; margin-bottom: 12px; }
+.route-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
+.stop { display: grid; gap: 10px; padding: 14px 16px; }
+.stop-done { opacity: 0.7; }
+.stop-head { display: flex; align-items: flex-start; gap: 12px; }
+.stop-number { flex: none; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--primary); color: var(--white); font-weight: 800; }
+.stop-done .stop-number { background: var(--grey); }
+.stop-main { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.stop-address { margin: 0; display: flex; gap: 6px; align-items: flex-start; }
+.stop-address svg { flex: none; margin-top: 2px; color: var(--grey); }
+.stop-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.route-gap { margin: 0 0 0 31px; padding: 8px 0 8px 18px; border-left: 2px dashed var(--line); color: var(--grey); font-size: 0.85rem; display: flex; align-items: center; gap: 6px; }
+.route-gap-tight { color: var(--amber); border-left-color: var(--amber); font-weight: 700; }
+.route-date { display: flex; align-items: center; gap: 4px; }
+.route-date strong { font-family: var(--font-serif); font-size: 1.05rem; white-space: nowrap; }
+.stop-address-note { display: block; }

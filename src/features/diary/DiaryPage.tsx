@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { useAppointment, useAppointments, useSettings, useStaffList } from '../../lib/api';
 import { friendlyError } from '../../lib/supabase';
 import { STATUS_LABEL, STATUS_TONE, dateOf, dayLabel, daySlots, localToIso, shiftDate, timeOf, weekOf } from '../../lib/diary';
@@ -63,6 +63,7 @@ export function DiaryPage() {
   return (
     <div className="page">
       <PageHeader title="Diary" sub={`${active.length} booking${active.length === 1 ? '' : 's'}${view === 'week' ? ' this week' : ''}`}>
+        <Link className="btn btn-secondary btn-sm" to={`/route?date=${date}`}><Icon name="home" size={20} /> Route</Link>
         <button type="button" className="btn btn-primary btn-sm" onClick={() => setBooking({ date })}><Icon name="plus" size={20} /> Book</button>
       </PageHeader>
 
