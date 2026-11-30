@@ -32,7 +32,7 @@ Custom software paid for **once**, with no software subscription. Everything KN 
 | Repo | `bluemondaystudios/omna-admin` (public: code only) | No patient data or secrets in Git |
 | Address | `admin.omnacare.co.za` (developer's choice) | Separate origin from the public site |
 | Hosting | GitHub Pages via Actions | Free |
-| Backend | **A new Supabase project in Omnacare's name, free plan for now**, Pro later (developer's decision). Project id **[not created yet]** | While on free, the in-app Backup is the only copy; the project pauses after a week unused; storage about 1 GB |
+| Backend | **A new Supabase project in Omnacare's name, free plan for now**, Pro later (developer's decision). Project `vcmevjhgpqxmppxmngud` | While on free, the in-app Backup is the only copy; the project pauses after a week unused; storage about 1 GB |
 | Clinical access | **The whole clinical team sees every patient's clinical record** (developer's decision, for their "one coordinated team" model). Each note, plan and letter shows who wrote it and their discipline. Every look is logged. Reception sees no clinical information | Coordinated care across disciplines |
 | Disciplines | `staff.discipline`: physiotherapy, occupational_therapy, speech_therapy, audiology, speech_audiology, medicine, dietetics, psychology, nursing, other. `staff.job_title` prints on letters (default from the discipline) | One person can hold two (speech_audiology; a job title like "Medical Doctor & Physiotherapist") |
 | Visits | **Home visit is the default** visit and booking type | Their whole model is care at home |
@@ -72,7 +72,7 @@ e2e/omna0.cjs       Omnacare: brand, disciplines on staff, plans, notes and lett
 
 ## 7. Setup (developer)
 
-Step by step in **[SETUP.md](SETUP.md)** (its links use `PROJECT_REF` until the project exists). The database goes in as one paste: `supabase/setup/all-migrations.sql` (`npm run build:setup-sql`; `npm run test:db` checks it's current), then `supabase/setup/add-first-staff.sql` (Dr Narotam, Faatimah Essop and the developer, by login email). From a phone: `supabase/setup/run-from-github.sql`, pinned to a commit; **when migrations change, update the commit hash in that file**.
+Step by step in **[SETUP.md](SETUP.md)** (with direct links to project `vcmevjhgpqxmppxmngud`). The database goes in as one paste: `supabase/setup/all-migrations.sql` (`npm run build:setup-sql`; `npm run test:db` checks it's current), then `supabase/setup/add-first-staff.sql` (Dr Narotam, Faatimah Essop and the developer, by login email). From a phone: `supabase/setup/run-from-github.sql`, pinned to a commit; **when migrations change, update the commit hash in that file**.
 
 GitHub: Pages from Actions, custom domain `admin.omnacare.co.za`; Variables `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`. DNS (where omnacare.co.za is managed): CNAME `admin` → `bluemondaystudios.github.io`. A deploy only picks up the variables when it runs: after adding them, re-run the deploy (Actions → Run workflow).
 
@@ -95,7 +95,7 @@ Same as the others: feature branch; PR and merge only when the developer asks. B
 
 ## 11. Open questions for the practice
 
-1. The Supabase project (in Omnacare's name) and the login emails for Dr Narotam and Faatimah Essop.
+1. The login emails for Dr Narotam and Faatimah Essop.
 2. Practice number, bank details, file and invoice prefixes, payment terms (30 days assumed).
 3. Which therapists will use it, and their disciplines and HPCSA numbers.
 4. Which funders and case managers they work with, and how authorisations arrive (for phase 3).
