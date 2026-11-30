@@ -29,3 +29,11 @@ export function signatureTitle(jobTitle: string | null | undefined, discipline: 
 export function serviceName(discipline: string | null | undefined): string {
   return find(discipline)?.service ?? 'our care';
 }
+
+const SPEECH = ['speech_therapy', 'audiology', 'speech_audiology'];
+
+/** Whether work in one discipline counts for the other: the same, or speech/audiology with the combined discipline. */
+export function disciplinesOverlap(a: string | null | undefined, b: string | null | undefined): boolean {
+  if (!a || !b) return false;
+  return a === b || (SPEECH.includes(a) && SPEECH.includes(b) && (a === 'speech_audiology' || b === 'speech_audiology'));
+}

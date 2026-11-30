@@ -1,3 +1,4 @@
+import { AuthorisationsToWatch } from '../funding/FundingSection';
 import { RouteCard } from '../route/RouteCard';
 import { MyActions } from '../team/MyActions';
 import { Link } from 'react-router';
@@ -50,6 +51,8 @@ export function HomePage() {
       <TodayAppointments />
 
       <MyActions />
+
+      <AuthorisationsToWatch />
 
       {visits.data && visits.data.length > 0 ? (
         <section className="section">

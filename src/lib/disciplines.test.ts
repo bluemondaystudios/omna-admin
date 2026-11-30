@@ -12,3 +12,13 @@ describe('disciplines', () => {
     expect(serviceName(undefined)).toBe('our care');
   });
 });
+
+import { disciplinesOverlap } from './disciplines';
+describe('disciplinesOverlap', () => {
+  it('matches the combined speech and audiology discipline with either', () => {
+    expect(disciplinesOverlap('speech_therapy', 'speech_audiology')).toBe(true);
+    expect(disciplinesOverlap('speech_therapy', 'audiology')).toBe(false);
+    expect(disciplinesOverlap('physiotherapy', 'physiotherapy')).toBe(true);
+    expect(disciplinesOverlap(null, 'physiotherapy')).toBe(false);
+  });
+});

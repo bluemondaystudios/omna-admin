@@ -7,7 +7,7 @@ import type { ZipEntry } from './zip';
 
 export const BACKUP_TABLES = [
   'practice_settings', 'staff', 'schemes', 'patients', 'medical_aid_memberships', 'encounters', 'appointments',
-  'invoices', 'invoice_lines', 'claims', 'payments', 'expenses', 'billing_items', 'exercises', 'referrers', 'audit_log', 'access_log',
+  'invoices', 'invoice_lines', 'claims', 'payments', 'expenses', 'billing_items', 'exercises', 'referrers', 'funders', 'authorisations', 'audit_log', 'access_log',
 ] as const;
 export type BackupTable = (typeof BACKUP_TABLES)[number];
 
@@ -24,6 +24,7 @@ export interface RestrictedData {
   report_letters?: Record<string, unknown>[] | null;
   case_conferences?: Record<string, unknown>[] | null;
   case_actions?: Record<string, unknown>[] | null;
+  funder_reports?: Record<string, unknown>[] | null;
 }
 
 export interface BackupData {
@@ -54,6 +55,7 @@ export function backupEntries(root: string, data: BackupData, deps: BackupDeps, 
     counts.report_letters = data.restricted.report_letters?.length ?? 0;
     counts.case_conferences = data.restricted.case_conferences?.length ?? 0;
     counts.case_actions = data.restricted.case_actions?.length ?? 0;
+    counts.funder_reports = data.restricted.funder_reports?.length ?? 0;
   }
   const json = {
     format: 'omnacare-records-backup', version: 1, generated_at: meta.generatedAt.toISOString(), app_version: meta.appVersion,
@@ -67,6 +69,7 @@ export function backupEntries(root: string, data: BackupData, deps: BackupDeps, 
         home_programmes: data.restricted.home_programmes ?? [], home_programme_items: data.restricted.home_programme_items ?? [],
         report_letters: data.restricted.report_letters ?? [],
         case_conferences: data.restricted.case_conferences ?? [], case_actions: data.restricted.case_actions ?? [],
+        funder_reports: data.restricted.funder_reports ?? [],
       } : {}),
     },
   };
@@ -96,7 +99,7 @@ export function backupEntries(root: string, data: BackupData, deps: BackupDeps, 
       '                  log and the access log. Amounts are in cents (61550 = R 615,50).',
       data.restricted.includes_clinical
         ? '                  Includes the clinical summaries, every signed clinical note, treatment plans, outcome scores,\n' +
-          '                  home exercise programmes, report letters and case conferences.'
+          '                  home exercise programmes, report letters, case conferences and funder reports.'
         : '                  Clinical notes, plans, scores, programmes and letters are NOT included: only a clinician who is an admin can back them up.',
       '  invoices/       A PDF of every issued and void invoice, as issued.',
       '  receipts/       Every expense receipt photo, in year/month folders.',

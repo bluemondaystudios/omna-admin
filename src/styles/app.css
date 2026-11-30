@@ -543,3 +543,19 @@ details > summary { cursor: pointer; min-height: 32px; }
 .route-date { display: flex; align-items: center; gap: 4px; }
 .route-date strong { font-family: var(--font-serif); font-size: 1.05rem; white-space: nowrap; }
 .stop-address-note { display: block; }
+
+/* ======================================================================
+   Omnacare phase 3: funders, authorisations, funder reports
+   ====================================================================== */
+.auth-card { display: grid; gap: 8px; padding: 14px 16px; border-left: 4px solid var(--ok); }
+.auth-running_low, .auth-expiring { border-left-color: var(--amber); }
+.auth-used_up { border-left-color: var(--red); }
+.auth-expired, .auth-cancelled { border-left-color: var(--line); opacity: 0.8; }
+.auth-not_started { border-left-color: var(--primary); }
+.auth-card .progress-bar { display: block; }
+.auth-used_up .progress-bar > span { background: var(--red); }
+.auth-running_low .progress-bar > span, .auth-expiring .progress-bar > span { background: var(--amber); }
+.team-funding { margin: -6px 0 0; font-weight: 700; color: var(--ok); }
+.team-funding-amber { color: var(--amber); }
+.team-funding-red { color: var(--red); }
+.discipline-legend { color: var(--purple); }

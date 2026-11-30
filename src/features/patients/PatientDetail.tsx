@@ -1,3 +1,4 @@
+import { FundingSection } from '../funding/FundingSection';
 import { Link, useNavigate, useParams } from 'react-router';
 import { usePatient, useReferrers, useSavePatient } from '../../lib/api';
 import { referrerLabel } from '../referrals/ReferrersPage';
@@ -54,6 +55,8 @@ export function PatientDetail() {
       ) : null}
 
       <MedicalAidSection patientId={p.id} />
+
+      <FundingSection patientId={p.id} />
 
       {canSeeClinical(staff) ? (
         <Link to={`/patients/${p.id}/clinical`} className="card list-row">
