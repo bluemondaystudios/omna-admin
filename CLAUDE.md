@@ -1,0 +1,103 @@
+# Omnacare Administrative: build context
+
+(The app is called **Omnacare Administrative**: “Administrative” under the logo, as for KN Physio.)
+
+Handoff document for **Omnacare Administrative**, the in-house patient records, team treatment, billing and practice records system for **Omnacare Multidisciplinary Practice**. It's built by Blue Monday Studios (GitHub org `bluemondaystudios`) **from the KN Physio Administrative code** (`bluemondaystudios/knphysio-admin` 1.3.0, itself built from Vitastar Records), reusing its stack, CI and conventions. Decisions below were made with the developer; don't reopen them unless the developer asks. Items marked **[CONFIRM]** still need an answer.
+
+---
+
+## 1. The practice and the people
+
+- **Practice:** Omnacare Multidisciplinary Practice, **home-based rehabilitation** across South Africa, "from hospital discharge to full recovery, in the comfort of home". K90 Centre, Suite N5B, Cnr North Rand & Rondebult Rd, Jansen Park, Boksburg, 1459 (the same suite as Vitastar). 076 034 4131 · info@omnacare.co.za. Mon–Fri 09:00–17:00. Practice number **[CONFIRM]**.
+- **Disciplines:** physiotherapy (post-surgical, orthopaedic and neurological, respiratory and ICU step-down, mobility), occupational therapy (independence, cognitive and neuro rehab, home adaptation, daily living), speech therapy (swallowing, speech and language, cognitive communication), audiology (home hearing tests, hearing aids, auditory rehab).
+- **Clinical directors:** **Dr Anoop H. Narotam**, Medical Doctor & Physiotherapist (also the Vitastar GP), and **Ms Faatimah Bibi Essop**, Speech Therapist & Audiologist. Other therapists are added as staff.
+- **Who they work with:** private patients, medical aids and case managers (funders), hospitals and doctors who refer.
+- **Public website:** https://omnacare.co.za, from repo `edwardmawela222/omnav2` (static, GitHub Pages; `edwardmawela222/omnacare` is the earlier version). Bookings come by phone, email and WhatsApp.
+- **Separate from Vitastar:** separate repo, separate database. They're separate responsible parties under POPIA even though Dr Narotam is in both.
+- **Developer:** Blue Monday Studios. Explain choices in plain language; the developer shares updates with a non-technical client.
+
+## 2. The product
+
+Custom software paid for **once**, with no software subscription. Everything KN Physio has (patients, medical aid, visits, clinical notes, treatment plans and outcome scores, home exercise programmes, referring practitioners and report letters, billing and claims, expenses, tax-year pack, diary, backup), adapted for **a team of several disciplines treating patients at home**, plus three extras (section 9): team case notes, visit routes, funder reports. The only running cost is database hosting, which the practice pays directly to Supabase.
+
+**Non-goals (for now):** electronic claim submission (needs a switching house), payroll, full accounting, e-prescribing, a patient portal, lab integrations.
+
+**VAT:** a setting, off (not VAT-registered), as in KN Physio.
+
+## 3. Decisions
+
+| Decision | Choice | Why |
+|---|---|---|
+| App type | PWA, like the others | Phones on home visits, laptops at the office; no app store |
+| Repo | `bluemondaystudios/omna-admin` (public: code only) | No patient data or secrets in Git |
+| Address | `admin.omnacare.co.za` (developer's choice) | Separate origin from the public site |
+| Hosting | GitHub Pages via Actions | Free |
+| Backend | **A new Supabase project in Omnacare's name, free plan for now**, Pro later (developer's decision). Project id **[not created yet]** | While on free, the in-app Backup is the only copy; the project pauses after a week unused; storage about 1 GB |
+| Clinical access | **The whole clinical team sees every patient's clinical record** (developer's decision, for their "one coordinated team" model). Each note, plan and letter shows who wrote it and their discipline. Every look is logged. Reception sees no clinical information | Coordinated care across disciplines |
+| Disciplines | `staff.discipline`: physiotherapy, occupational_therapy, speech_therapy, audiology, speech_audiology, medicine, dietetics, psychology, nursing, other. `staff.job_title` prints on letters (default from the discipline) | One person can hold two (speech_audiology; a job title like "Medical Doctor & Physiotherapist") |
+| Visits | **Home visit is the default** visit and booking type | Their whole model is care at home |
+| Sign-in | Email + password; authenticator code is a setting, off for now | As KN Physio |
+| Numbers | Patient files `OC-00001`; invoices `INV-0001` **[CONFIRM prefixes]**. Payment terms 30 days **[CONFIRM]**. Diary Mon–Fri 09:00–17:00, one-hour slots | As on the website |
+| Brand | Website colours: blue `#179bd7` (darker `#0f7aad` for buttons, so white text is readable), purple `#5b3f8a`, navy `#1c2b3a` (top bar, sign-in); Lato text and Montserrat headings, **bundled with the app** (`@fontsource`, no outside requests); logo `src/assets/logo.png` (320px, from the website's 1254px logo) | |
+
+## 4. Architecture
+
+As KN Physio and Vitastar: React + Vite + TypeScript PWA on GitHub Pages; Supabase Auth, Postgres and Storage; **business rules in the database**:
+
+- **Access:** `is_staff()`, `is_clinician()`, `is_admin()` need an active staff row and `mfa_ok()`. No self-escalation (`guard_staff`).
+- **Clinical information** (summary, notes, documents, plans, scores, programmes, letters) has no table grants: only security-definer functions, which check `is_clinician()` and log each look in `access_log`. Signed notes and letters are permanent; corrections are addenda or new letters.
+- **Billing**, as before: gap-free numbers, frozen issued invoices, void with a reason, claims and payments only on issued invoices, totals and VAT in the database.
+- **Logs:** `audit_log` (clinical rows flagged, admins see them only if clinicians) and `access_log` (admins).
+- **Never deleted:** patients (archive), memberships (end-dated), expenses (soft delete), documents and files, exercises and referrers (retired), letters.
+
+## 5. Tech stack
+
+React 19, Vite, TypeScript (strict), React Router (hash router), `@supabase/supabase-js` v2 (PKCE), TanStack Query, react-hook-form + zod, jsPDF + autotable, fflate, vite-plugin-pwa, Vitest, `@fontsource/lato` and `@fontsource-variable/montserrat`. Plain CSS with custom properties (token names kept from Vitastar so the CSS is shared: `--navy` is the main action, `--navy-deep` the top bar, `--gold` the light accent, `--purple` the discipline label).
+
+**Carried over:** access-log noise (the clinical record query has `staleTime` 60s, no refetch on focus); `attempt()` around `mutateAsync`; jsPDF can't draw `Intl`'s special spaces (`plainSpaces`); inputs at 16px or more; MFA re-checks keyed on `aal`; `safeSvgDataUrl()` for the MFA QR code. `ReferrerPicker` renders its sheet in a portal and stops submit events, so it works inside other forms.
+
+## 6. Repo layout
+
+```
+src/lib/            supabase, money, dates, phone, roles, disciplines, progress, exercises, letters, icd10 (+ tests)
+src/lib/pdf/        invoicePdf, programmePdf, letterPdf (+ tests)
+src/features/       auth, dashboard, patients, clinical, exercises, referrals, billing, diary, expenses, reports, backup, settings, staff, logs, more
+src/ui/             AppShell, Logo, Icon, Sheet, EmptyState, PageHeader, Field, Icd10Picker…
+supabase/migrations 0001–0010 (from KN Physio, with Omnacare defaults), 0011_disciplines.sql
+supabase/tests      supabase_stub.sql (NEVER on the real project), db_tests.sql
+supabase/setup      all-migrations.sql (generated), add-first-staff.sql, run-from-github.sql
+e2e/phase0–8.cjs    walkthroughs inherited from KN Physio (test names and wording from there; they check shared features)
+e2e/omna0.cjs       Omnacare: brand, disciplines on staff, plans, notes and letters
+```
+
+## 7. Setup (developer)
+
+Step by step in **[SETUP.md](SETUP.md)** (its links use `PROJECT_REF` until the project exists). The database goes in as one paste: `supabase/setup/all-migrations.sql` (`npm run build:setup-sql`; `npm run test:db` checks it's current), then `supabase/setup/add-first-staff.sql` (Dr Narotam, Faatimah Essop and the developer, by login email). From a phone: `supabase/setup/run-from-github.sql`, pinned to a commit; **when migrations change, update the commit hash in that file**.
+
+GitHub: Pages from Actions, custom domain `admin.omnacare.co.za`; Variables `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`. DNS (where omnacare.co.za is managed): CNAME `admin` → `bluemondaystudios.github.io`. A deploy only picks up the variables when it runs: after adding them, re-run the deploy (Actions → Run workflow).
+
+## 8. Security and law (general guidance, not legal advice)
+
+- **POPIA:** health information is special personal information; the practice is the responsible party, Supabase an operator (its DPA). No patient data in Git, logs or analytics. Region: closest on offer; if outside South Africa, tell the practice (s72) **[CONFIRM]**.
+- **HPCSA record-keeping:** generally at least 6 years after the last visit; minors until 21. Nothing is deleted. **[CONFIRM]**
+- Publishable key only in the browser; `noindex`, `robots.txt` `Disallow: /`, `no-referrer`.
+
+## 9. Phases
+
+- **Phase 0 (done): the Omnacare version.** Copied from KN Physio 1.3.0. Rebranded (name, logo, colours, Lato and Montserrat, icons, PDF colours), practice defaults (address, phone, email, no practice number yet, `OC-` file numbers, 30-day terms, footer "Bringing rehabilitation home", Mon–Fri 09:00–17:00, home visit as the default visit and booking type, reminder text "your home visit from…"). Migration `0011_disciplines.sql`: `staff.discipline` and `staff.job_title` (in `staff_list()` and `add_staff()`), `treatment_plans.discipline` (a new plan takes its author's; `save_plan()` gains `p_discipline`), the clinical record names each note's author discipline and each plan's author, and letters print the author's job title and the plan's discipline ("discharged from speech therapy and audiology"). Starter ICD-10 list widened (stroke, TBI, dysphagia, aphasia, dysarthria, hearing loss, tinnitus, OT and speech encounter codes); outcome scales add Barthel, Berg, MoCA, FOIS and pure-tone average. Staff screen: discipline and title; plan form: discipline; plan card: discipline and author in purple. Wording made team-neutral ("clinicians", not "the doctor").
+- **Phase 1: team case notes.** A team view per patient: each discipline's active plan, goals and latest scores side by side, and case conference notes (date, who attended, decisions, actions per discipline). Clinical.
+- **Phase 2: visit routes.** Home visits per clinician per day: the day's list in order with addresses, map and Waze links, and the patient's phone. Uses the diary.
+- **Phase 3: funder reports.** Authorisations from medical aids and case managers (number of sessions authorised per discipline, dates, reference), sessions used against them with warnings, and a funder progress report PDF across disciplines.
+
+## 10. Working conventions
+
+Same as the others: feature branch; PR and merge only when the developer asks. Before pushing: `npm test`, `npm run typecheck`, `npm run test:db` (local Postgres 16), the walkthroughs against `vite preview`, and screenshots at 390×844 and 1366×768. Send the developer screenshots of new screens. Keep secrets out of chat, the repo and logs; ask for credentials through the secure form.
+
+## 11. Open questions for the practice
+
+1. The Supabase project (in Omnacare's name) and the login emails for Dr Narotam and Faatimah Essop.
+2. Practice number, bank details, file and invoice prefixes, payment terms (30 days assumed).
+3. Which therapists will use it, and their disciplines and HPCSA numbers.
+4. Which funders and case managers they work with, and how authorisations arrive (for phase 3).
+5. Outcome measures each discipline uses, and their common exercises.
+6. Existing records to import, if any.

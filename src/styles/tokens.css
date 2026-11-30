@@ -1,0 +1,36 @@
+:root {
+  /* Brand (from omnacare.co.za: sky blue to purple, navy lettering) */
+  --navy: #0f7aad;          /* main action: the website's darker blue, for white text with enough contrast */
+  --navy-deep: #1c2b3a;     /* top bar and sign-in */
+  --gold: #7fd0f2;          /* accent on dark backgrounds */
+  --gold-light: #e7f4fb;
+  --purple: #5b3f8a;
+  --paper: #f4f7fa;
+  --white: #ffffff;
+  --ink: #1f2937;
+  --grey: #5b6b7a;
+  --line: #e2e8ef;
+  --radius: 12px;
+
+  /* App roles: blue marks the main action, light blue is the accent */
+  --primary: var(--navy);
+  --primary-dark: var(--navy);
+  --primary-light: #179bd7;
+  --tint: #e7f4fb;        /* soft blue wash for active rows and icons */
+  --tint-line: #b9e1f4;
+  --text: var(--ink);
+  --ok: #2f7a3a;
+  --amber: #b7791f;
+  --red: #c53030;
+  --focus: #179bd7;
+  /* As on the website: Lato for text, Montserrat for headings */
+  --font: 'Lato', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-serif: 'Montserrat Variable', 'Montserrat', 'Helvetica Neue', Arial, sans-serif;
+  --topbar-h: 60px;
+  --bottomnav-h: 64px;
+  --rail-w: 232px;
+  --tap: 48px;
+  --shadow: 0 1px 2px rgb(7 18 50 / 0.06), 0 2px 8px rgb(7 18 50 / 0.05);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-top: env(safe-area-inset-top, 0px);
+}
