@@ -1,3 +1,5 @@
+import { FundersPage } from './features/funding/FundersPage';
+import { FunderReportEditorPage } from './features/funding/FunderReportEditorPage';
 import { RoutePage } from './features/route/RoutePage';
 import { TeamPage } from './features/team/TeamPage';
 import { ConferencePage } from './features/team/ConferencePage';
@@ -56,6 +58,8 @@ export const router = createHashRouter([
       { path: 'referrers', element: <ReferrersPage /> },
       { path: 'patients/:id/team', element: <TeamPage /> },
       { path: 'route', element: <RoutePage /> },
+      { path: 'funders', element: <FundersPage /> },
+      { path: 'patients/:id/funder-reports/new', element: <FunderReportEditorPage /> },
       { path: 'patients/:id/conferences/new', element: <ConferencePage /> },
       { path: 'patients/:id/conferences/:conferenceId', element: <ConferencePage /> },
       { path: 'access-log', element: <AccessLogPage /> },

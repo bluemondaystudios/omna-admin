@@ -637,6 +637,54 @@ select pg_temp.expect_error($q$ update appointments set visit_address = '   ' wh
 select pg_temp.sign_in('00000000-0000-0000-0000-0000000000ff');
 select pg_temp.ok((select count(*) from appointments) = 0, 'a stranger sees no bookings or addresses');
 
+-- ===== Omnacare phase 3: funders, authorisations and funder reports =====
+select pg_temp.sign_in('00000000-0000-0000-0000-00000000000c');
+insert into funders (id, name, kind, contact_person, email) values
+  ('f1000000-0000-0000-0000-000000000001', 'Discovery Health case management', 'case_manager', 'Ms Pillay', 'cm@example.com');
+select pg_temp.expect_error($q$ insert into funders (name) values ('  discovery health CASE management') $q$, 'funders_name_key');
+insert into authorisations (id, patient_id, funder_id, reference, discipline, sessions_authorised, sessions_used_before, valid_from, valid_to, case_manager_name) values
+  ('f2000000-0000-0000-0000-000000000001', 'a0000000-0000-0000-0000-000000000001', 'f1000000-0000-0000-0000-000000000001', 'AUTH-123', 'physiotherapy', 3, 1, current_date - 30, current_date + 30, 'Ms Pillay'),
+  ('f2000000-0000-0000-0000-000000000002', 'a0000000-0000-0000-0000-000000000001', 'f1000000-0000-0000-0000-000000000001', 'AUTH-124', 'speech_therapy', 10, 0, current_date - 30, current_date + 30, null),
+  ('f2000000-0000-0000-0000-000000000003', 'a0000000-0000-0000-0000-000000000001', 'f1000000-0000-0000-0000-000000000001', 'AUTH-099', 'occupational_therapy', 6, 0, current_date - 90, current_date - 31, null);
+select pg_temp.ok((select sessions_used = 2 and sessions_left = 1 and status = 'running_low' from authorisation_usage('a0000000-0000-0000-0000-000000000001') where reference = 'AUTH-123'),
+                  'sessions used count earlier ones plus visits by a physio in the dates (1 + 1), and warn when running low');
+select pg_temp.ok((select status = 'active' and sessions_used = 0 from authorisation_usage('a0000000-0000-0000-0000-000000000001') where reference = 'AUTH-124'), 'a speech authorisation is not used up by physio visits');
+select pg_temp.ok((select status = 'expired' from authorisation_usage('a0000000-0000-0000-0000-000000000001') where reference = 'AUTH-099'), 'an old authorisation shows as expired');
+select pg_temp.ok(public.discipline_covers('audiology', 'speech_audiology') and not public.discipline_covers('physiotherapy', 'speech_audiology'), 'a speech therapist & audiologist counts for either');
+select pg_temp.expect_error($q$ update authorisations set cancelled_at = now() where id = 'f2000000-0000-0000-0000-000000000003' $q$, 'cancel_needs_reason');
+update authorisations set cancelled_at = now(), cancel_reason = 'Captured twice' where id = 'f2000000-0000-0000-0000-000000000003';
+select pg_temp.ok((select status = 'cancelled' from authorisation_usage('a0000000-0000-0000-0000-000000000001') where reference = 'AUTH-099'), 'an authorisation is cancelled with a reason');
+select pg_temp.expect_error($q$ delete from authorisations where id = 'f2000000-0000-0000-0000-000000000003' $q$, 'permission denied');
+select pg_temp.expect_error($q$ select create_funder_report('a0000000-0000-0000-0000-000000000001', 'f1000000-0000-0000-0000-000000000001', current_date - 30, current_date, '{}') $q$, 'clinicians only');
+
+select pg_temp.sign_in('00000000-0000-0000-0000-00000000000d');
+create temp table t_fr (id uuid);
+grant all on t_fr to authenticated;
+insert into t_fr select id from create_funder_report('a0000000-0000-0000-0000-000000000001', 'f1000000-0000-0000-0000-000000000001', current_date - 30, current_date,
+  '{"summary":"Good progress at home.","recommendations":"Continue 4 more weeks.",
+    "disciplines":{"physiotherapy":{"progress":"Walking 50 m with a frame.","request_sessions":6},"speech_therapy":{"progress":"  "},"occupational_therapy":{"request_sessions":""}}}');
+select pg_temp.ok((select (r -> 'snapshot' -> 'funder' ->> 'name') = 'Discovery Health case management'
+                          and jsonb_array_length(r -> 'snapshot' -> 'authorisations') = 2
+                          and (r -> 'snapshot' -> 'authorisations' -> 0 ->> 'sessions_used')::int = 2
+                          and jsonb_array_length(r -> 'snapshot' -> 'plans') >= 2
+                          and r -> 'snapshot' -> 'text' -> 'disciplines' = '{"physiotherapy":{"progress":"Walking 50 m with a frame.","request_sessions":6}}'::jsonb
+                          and (r -> 'snapshot' -> 'author' ->> 'name') = 'Dr Test'
+                   from (select jsonb_array_elements(patient_clinical_record('a0000000-0000-0000-0000-000000000001') -> 'funder_reports') r) w),
+                  'the report freezes the funder, authorisations with usage, each discipline''s plans and only the filled-in text');
+select pg_temp.expect_error($q$ select create_funder_report('a0000000-0000-0000-0000-000000000001', 'f1000000-0000-0000-0000-000000000001', current_date, current_date + 1, '{}') $q$, 'still to come');
+select pg_temp.expect_error($q$ select create_funder_report('a0000000-0000-0000-0000-000000000001', 'f1000000-0000-0000-0000-000000000001', current_date, current_date - 1, '{}') $q$, 'Choose the period');
+select pg_temp.ok((select record_funder_report_sent((select id from t_fr))) is not null, 'sending is recorded');
+select pg_temp.ok(exists (select 1 from access_log where action = 'create_funder_report') and exists (select 1 from access_log where action = 'send_funder_report'), 'writing and sending a funder report are logged');
+reset role;
+select pg_temp.expect_error(format($q$ update funder_reports set period_to = current_date - 1 where id = %L $q$, (select id from t_fr)), 'cannot be changed');
+select pg_temp.expect_error(format($q$ delete from funder_reports where id = %L $q$, (select id from t_fr)), 'are kept');
+set role authenticated;
+select pg_temp.ok((select jsonb_array_length(r -> 'funder_reports') = 1 from (select backup_restricted_data() r) x), 'the clinical director''s backup includes funder reports');
+select pg_temp.sign_in('00000000-0000-0000-0000-00000000000f');
+select pg_temp.ok((select r -> 'funder_reports' = 'null'::jsonb from (select backup_restricted_data() r) x), 'a non-clinical admin''s backup has no funder reports');
+select pg_temp.sign_in('00000000-0000-0000-0000-0000000000ff');
+select pg_temp.ok(not exists (select 1 from authorisation_usage(null)) and (select count(*) from funders) = 0, 'a stranger sees no funders or authorisations');
+
 -- ===== Deactivated staff lose access =====
 reset role;
 update public.staff set active = false where user_id = '00000000-0000-0000-0000-00000000000e';

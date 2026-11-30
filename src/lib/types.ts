@@ -155,6 +155,7 @@ export interface ClinicalRecord {
   programmes: HomeProgramme[];
   letters: ReportLetter[];
   conferences?: CaseConference[];
+  funder_reports?: FunderReport[];
 }
 
 export interface AccessLogEntry {
@@ -507,4 +508,82 @@ export interface MyAction {
   discipline: string | null;
   due_on: string | null;
   held_on: string;
+}
+
+export type FunderKind = 'medical_aid' | 'case_manager' | 'insurer' | 'hospital' | 'employer' | 'other';
+
+export interface Funder {
+  id: string;
+  name: string;
+  kind: FunderKind;
+  contact_person: string | null;
+  phone: string | null;
+  email: string | null;
+  notes: string | null;
+  active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export type AuthStatus = 'active' | 'running_low' | 'used_up' | 'expiring' | 'expired' | 'not_started' | 'cancelled';
+
+export interface AuthorisationUsage {
+  id: string;
+  patient_id: string;
+  patient_name: string;
+  file_no: string | null;
+  funder_id: string;
+  funder_name: string;
+  reference: string | null;
+  discipline: string;
+  sessions_authorised: number;
+  sessions_used: number;
+  sessions_left: number;
+  valid_from: string;
+  valid_to: string;
+  case_manager_name: string | null;
+  case_manager_email: string | null;
+  case_manager_phone: string | null;
+  notes: string | null;
+  cancelled_at: string | null;
+  cancel_reason: string | null;
+  status: AuthStatus;
+}
+
+export interface AuthorisationInput {
+  patient_id: string;
+  funder_id: string;
+  reference: string | null;
+  discipline: string;
+  sessions_authorised: number;
+  sessions_used_before: number;
+  valid_from: string;
+  valid_to: string;
+  case_manager_name: string | null;
+  case_manager_email: string | null;
+  case_manager_phone: string | null;
+  notes: string | null;
+}
+
+export interface FunderReportSnapshot {
+  practice: LetterSnapshot['practice'];
+  author: LetterSnapshot['author'];
+  patient: LetterSnapshot['patient'];
+  membership: { scheme: string; plan: string | null; member_no: string; dependant_code: string | null } | null;
+  funder: { name: string; kind: FunderKind; contact_person: string | null; phone: string | null; email: string | null };
+  authorisations: { reference: string | null; discipline: string; sessions_authorised: number; sessions_used: number; valid_from: string; valid_to: string; case_manager_name: string | null; case_manager_email: string | null }[];
+  plans: { discipline: string | null; condition: string; icd10_codes: string[]; goals: string | null; status: PlanStatus; started_on: string; ended_on: string | null; outcome_summary: string | null; author_name: string | null; sessions_in_period: number; scores: LetterScore[] }[];
+  text: { summary: string | null; recommendations: string | null; disciplines: Record<string, { progress: string | null; request_sessions: number | null }> };
+}
+
+export interface FunderReport {
+  id: string;
+  patient_id: string;
+  funder_id: string;
+  period_from: string;
+  period_to: string;
+  snapshot: FunderReportSnapshot;
+  author: string;
+  created_at: string;
+  last_sent_at: string | null;
 }

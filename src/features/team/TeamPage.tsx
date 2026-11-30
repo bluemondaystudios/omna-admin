@@ -1,10 +1,12 @@
 import { Link, Navigate, useParams } from 'react-router';
-import { useClinicalRecord, usePatient, useSetActionDone, useStaffList } from '../../lib/api';
+import { useAuthorisations, useClinicalRecord, usePatient, useSetActionDone, useStaffList } from '../../lib/api';
+import { AUTH_STATUS } from '../../lib/funding';
+import { FunderReportsSection } from '../funding/FunderReportsSection';
 import { friendlyError } from '../../lib/supabase';
 import { formatDate, todayISO } from '../../lib/dates';
 import { attempt } from '../../lib/attempt';
 import { canSeeClinical } from '../../lib/roles';
-import { disciplineLabel } from '../../lib/disciplines';
+import { disciplineLabel, disciplinesOverlap } from '../../lib/disciplines';
 import { patientName } from '../../lib/patientDisplay';
 import { buildSeries, seriesChange, sessionsText } from '../../lib/progress';
 import { involvedClinicians, isOverdue, openActions, plansByDiscipline } from '../../lib/team';
@@ -59,6 +61,7 @@ export function TeamPage() {
   const record = useClinicalRecord(id, allowed);
   const staffList = useStaffList();
   const done = useSetActionDone();
+  const auths = useAuthorisations(id ?? null, allowed && !!id);
   if (!allowed) return <Navigate to={`/patients/${id}`} replace />;
   if (patient.isError || record.isError) return <p className="alert alert-error">{friendlyError(patient.error ?? record.error)}</p>;
   if (!patient.data || !record.data) return <div className="page" aria-busy="true" />;
@@ -99,6 +102,9 @@ export function TeamPage() {
             {groups.map((g) => (
               <article key={g.label} className="card team-col">
                 <h3 className="team-col-head">{g.label}</h3>
+                {(auths.data ?? []).filter((a) => a.status !== 'cancelled' && a.status !== 'expired' && disciplinesOverlap(a.discipline, g.discipline)).map((a) => (
+                  <p key={a.id} className={`small team-funding team-funding-${AUTH_STATUS[a.status].tone}`}>Funded: {a.sessions_used} of {a.sessions_authorised} · {a.funder_name}{a.status !== 'active' ? ` · ${AUTH_STATUS[a.status].label.toLowerCase()}` : ''}</p>
+                ))}
                 {g.plans.map((pl) => <PlanSummary key={pl.id} plan={pl} measures={record.data!.measures ?? []} />)}
               </article>
             ))}
@@ -127,6 +133,8 @@ export function TeamPage() {
         )}
         {done.isError ? <p className="alert alert-error" role="alert">{friendlyError(done.error)}</p> : null}
       </section>
+
+      <FunderReportsSection patientId={p.id} reports={record.data.funder_reports ?? []} />
 
       <section className="section">
         <h2>Case conferences</h2>

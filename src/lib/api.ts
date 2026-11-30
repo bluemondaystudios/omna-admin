@@ -3,6 +3,7 @@ import { requireSupabase } from './supabase';
 import { searchTerms } from './search';
 import { compressPhoto } from './images';
 import { extensionFor, MAX_UPLOAD_BYTES } from './documentKinds';
+import type { AuthorisationInput, AuthorisationUsage, Funder, FunderReport } from './types';
 import type { ActionInput, CaseConference, LetterKind, LetterTextKey, MyAction, Referrer, ReportLetter } from './types';
 import type { Exercise, HomeProgramme, MeasureInput, PlanStatus, ProgrammeItem, TreatmentPlan } from './types';
 import type { AccessLogEntry, Appointment, BillingItem, Expense, Claim, ClinicalNote, ClinicalRecord, DocumentKind, Encounter, InvoiceBalance, InvoiceLine, InvoiceWithDetails, Membership, Patient, PatientDocument, Payment, PracticeSettings, Scheme, StaffMember } from './types';
@@ -740,6 +741,104 @@ export function useMyOpenActions(enabled: boolean) {
       return data as MyAction[];
     },
   });
+}
+
+// ---------------------------------------------------------------------------
+// Funders and authorisations (administrative: any staff) and funder reports (clinical)
+// ---------------------------------------------------------------------------
+
+export function useFunders() {
+  return useQuery({
+    queryKey: ['funders'],
+    queryFn: async () => {
+      const { data, error } = await requireSupabase().from('funders').select('*').order('name');
+      if (error) throw error;
+      return data as Funder[];
+    },
+  });
+}
+
+export type FunderInput = Pick<Funder, 'name' | 'kind' | 'contact_person' | 'phone' | 'email' | 'notes' | 'active'>;
+
+export function useSaveFunder() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, values }: { id?: string; values: FunderInput }) => {
+      const sb = requireSupabase();
+      const q = id ? sb.from('funders').update(values).eq('id', id) : sb.from('funders').insert(values);
+      const { data, error } = await q.select('*').single();
+      if (error) throw error;
+      return data as Funder;
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['funders'] });
+      void qc.invalidateQueries({ queryKey: ['authorisations'] });
+    },
+  });
+}
+
+/** Authorisations with sessions used and a status: one patient's, or everyone's (patientId null). */
+export function useAuthorisations(patientId: string | null, enabled = true) {
+  return useQuery({
+    queryKey: ['authorisations', patientId ?? 'all'],
+    enabled,
+    queryFn: async () => {
+      const { data, error } = await requireSupabase().rpc('authorisation_usage', { p_patient_id: patientId });
+      if (error) throw error;
+      return data as AuthorisationUsage[];
+    },
+  });
+}
+
+export function useSaveAuthorisation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, values }: { id?: string; values: AuthorisationInput }) => {
+      const sb = requireSupabase();
+      const { error } = id ? await sb.from('authorisations').update(values).eq('id', id) : await sb.from('authorisations').insert(values);
+      if (error) throw error;
+    },
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['authorisations'] }),
+  });
+}
+
+/** Authorisations are never deleted: cancelled with a reason (e.g. captured twice). */
+export function useCancelAuthorisation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, reason }: { id: string; reason: string }) => {
+      const { data, error } = await requireSupabase().from('authorisations').update({ cancelled_at: new Date().toISOString(), cancel_reason: reason }).eq('id', id).select('id');
+      if (error) throw error;
+      if (!data?.length) throw new Error("That authorisation wasn't cancelled. Try again.");
+    },
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['authorisations'] }),
+  });
+}
+
+export interface FunderReportText {
+  summary: string;
+  recommendations: string;
+  disciplines: Record<string, { progress: string; request_sessions: number | null }>;
+}
+
+export function useCreateFunderReport() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (v: { patientId: string; funderId: string; periodFrom: string; periodTo: string; text: FunderReportText }) => {
+      const { data, error } = await requireSupabase().rpc('create_funder_report', {
+        p_patient_id: v.patientId, p_funder_id: v.funderId, p_period_from: v.periodFrom, p_period_to: v.periodTo, p_text: v.text,
+      });
+      if (error) throw error;
+      return data as FunderReport;
+    },
+    onSuccess: (_d, v) => void qc.invalidateQueries({ queryKey: ['clinical', v.patientId] }),
+  });
+}
+
+/** Logs that a funder report left the app (shared or downloaded). */
+export async function recordFunderReportSent(id: string): Promise<void> {
+  const { error } = await requireSupabase().rpc('record_funder_report_sent', { p_id: id });
+  if (error) throw error;
 }
 
 // ---------------------------------------------------------------------------

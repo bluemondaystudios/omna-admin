@@ -10,6 +10,7 @@ const ITEMS: { label: string; icon: IconName; hint: string; to?: string; adminOn
   { label: 'Billing', icon: 'invoice', hint: 'Invoices, payments and medical aid claims', to: '/billing', phoneOnly: true },
   { label: 'Visit route', icon: 'home', hint: 'A clinician’s home visits for the day, in order, with maps', to: '/route' },
   { label: 'Exercise library', icon: 'person', hint: 'Exercises for home programmes (clinicians)', to: '/exercises', clinicianOnly: true },
+  { label: 'Funders', icon: 'shield', hint: 'Medical aids and case managers who authorise therapy', to: '/funders' },
   { label: 'Referring practitioners', icon: 'users', hint: 'Doctors who send patients, for referrals and letters', to: '/referrers' },
   { label: 'Settings', icon: 'settings', hint: 'Practice, bank, VAT and ICD-10 list', to: '/settings' },
   { label: 'Price list', icon: 'invoice', hint: 'Usual fees with tariff codes', to: '/settings/prices' },

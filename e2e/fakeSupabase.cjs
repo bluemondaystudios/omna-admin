@@ -37,6 +37,9 @@ function createFakeSupabase({ today, as = 'doctor' }) {
     exercises: [],
     referrers: [],
     case_conferences: [],
+    funders: [],
+    authorisations: [],
+    funder_reports: [],
     case_actions: [],
     report_letters: [],
     home_programmes: [],
@@ -76,6 +79,8 @@ function createFakeSupabase({ today, as = 'doctor' }) {
     expenses: () => ({ id: uuid(), vat_cents: 0, supplier: null, description: null, payment_method: 'card', receipt_path: null, deleted_at: null, created_at: now(), updated_at: now() }),
     billing_items: () => ({ id: uuid(), tariff_code: null, nappi_code: null, active: true, position: 0, created_at: now(), updated_at: now() }),
     referrers: () => ({ id: uuid(), profession: null, practice: null, practice_no: null, phone: null, email: null, address: null, active: true, created_at: now(), updated_at: now() }),
+    funders: () => ({ id: uuid(), kind: 'medical_aid', contact_person: null, phone: null, email: null, notes: null, active: true, created_at: now(), updated_at: now() }),
+    authorisations: () => ({ id: uuid(), reference: null, sessions_used_before: 0, case_manager_name: null, case_manager_email: null, case_manager_phone: null, notes: null, cancelled_at: null, cancel_reason: null, created_at: now(), updated_at: now() }),
     exercises: () => ({ id: uuid(), body_area: 'general', instructions: '', default_sets: null, default_reps: null, default_hold_seconds: null, default_frequency: null, image_path: null, active: true, created_at: now(), updated_at: now() }),
     encounters: () => ({ id: uuid(), seen_at: now(), kind: 'in_person', reason: null, clinician_id: null, created_at: now(), updated_at: now() }),
   };
@@ -161,6 +166,18 @@ function createFakeSupabase({ today, as = 'doctor' }) {
     return out;
   };
 
+  const covers = (a, s2) => a === s2 || (s2 === 'speech_audiology' && ['speech_therapy', 'audiology'].includes(a)) || (a === 'speech_audiology' && ['speech_therapy', 'audiology'].includes(s2));
+  const jhbDay = (iso) => new Date(new Date(iso).getTime() + 2 * 3600_000).toISOString().slice(0, 10);
+  const authUsage = (patientId) => db.authorisations.filter((a) => !patientId || a.patient_id === patientId).map((a) => {
+    const p = db.patients.find((x) => x.id === a.patient_id);
+    const f = db.funders.find((x) => x.id === a.funder_id);
+    const used = (a.sessions_used_before ?? 0) + db.encounters.filter((e) => e.patient_id === a.patient_id && jhbDay(e.seen_at) >= a.valid_from && jhbDay(e.seen_at) <= a.valid_to
+      && covers(a.discipline, db.staff.find((s2) => s2.user_id === e.clinician_id)?.discipline)).length;
+    const plus7 = new Date(new Date(today + 'T00:00:00Z').getTime() + 7 * 86400000).toISOString().slice(0, 10);
+    const status = a.cancelled_at ? 'cancelled' : a.valid_from > today ? 'not_started' : a.valid_to < today ? 'expired' : used >= a.sessions_authorised ? 'used_up'
+      : a.sessions_authorised - used <= 2 ? 'running_low' : a.valid_to <= plus7 ? 'expiring' : 'active';
+    return { ...a, patient_name: `${p.first_name} ${p.last_name}`, file_no: p.file_no, funder_name: f.name, sessions_used: used, sessions_left: a.sessions_authorised - used, status };
+  }).sort((x, y) => (x.valid_to < y.valid_to ? 1 : -1));
   const clinicianOnly = () => { if (me.role !== 'clinician') throw new DbError('Not allowed: clinical information is for clinicians only'); };
   const authorName = (id) => db.staff.find((s) => s.user_id === id)?.display_name ?? null;
   let logId = 0;
@@ -257,6 +274,7 @@ function createFakeSupabase({ today, as = 'doctor' }) {
         home_programmes: clin ? db.home_programmes : null,
         home_programme_items: clin ? db.home_programme_items : null,
         report_letters: clin ? db.report_letters : null,
+        funder_reports: clin ? db.funder_reports : null,
         case_conferences: clin ? db.case_conferences.filter((c) => c.finalised_at) : null,
         case_actions: clin ? db.case_actions.filter((a) => db.case_conferences.find((c) => c.id === a.conference_id)?.finalised_at) : null,
       };
@@ -312,7 +330,8 @@ function createFakeSupabase({ today, as = 'doctor' }) {
         .sort((a, b) => (a.held_on + a.created_at < b.held_on + b.created_at ? 1 : -1))
         .map((c) => ({ ...c, author_name: authorName(c.author), attendee_names: db.staff.filter((x) => c.attendees.includes(x.user_id)).map((x) => x.display_name).sort(),
           actions: db.case_actions.filter((a) => a.conference_id === c.id).sort((a, b) => a.position - b.position).map((a) => ({ ...a, assigned_name: authorName(a.assigned_to) })) }));
-      return { summary: db.patient_clinical.find((c) => c.patient_id === p_patient_id) ?? null, notes, plans, measures, programmes, letters, conferences };
+      const funder_reports = db.funder_reports.filter((x) => x.patient_id === p_patient_id).sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
+      return { summary: db.patient_clinical.find((c) => c.patient_id === p_patient_id) ?? null, notes, plans, measures, programmes, letters, conferences, funder_reports };
     },
     save_plan: ({ p_id, p_patient_id, p_condition, p_icd10_codes, p_goals, p_planned_sessions, p_started_on, p_referrer_id, p_discipline }) => {
       clinicianOnly();
@@ -486,6 +505,56 @@ function createFakeSupabase({ today, as = 'doctor' }) {
         .sort((x, y) => (x.due_on ?? '9999').localeCompare(y.due_on ?? '9999'));
       if (rows.length) log(null, 'view_actions', 'My open actions');
       return rows;
+    },
+    authorisation_usage: ({ p_patient_id }) => authUsage(p_patient_id),
+    create_funder_report: ({ p_patient_id, p_funder_id, p_period_from, p_period_to, p_text }) => {
+      clinicianOnly();
+      if (!p_period_from || !p_period_to || p_period_to < p_period_from) throw new DbError('Choose the period the report covers');
+      if (p_period_to > today) throw new DbError('A report cannot cover days still to come');
+      const p = db.patients.find((x) => x.id === p_patient_id);
+      const f = db.funders.find((x) => x.id === p_funder_id);
+      if (!f) throw new DbError('Funder not found');
+      const st = settings();
+      const me2 = db.staff.find((x) => x.user_id === me.id);
+      const txt = p_text ?? {};
+      const disciplines = Object.fromEntries(Object.entries(txt.disciplines ?? {}).filter(([, v]) => (v.progress ?? '').trim() || v.request_sessions)
+        .map(([k, v]) => [k, { progress: (v.progress ?? '').trim() || null, request_sessions: v.request_sessions || null }]));
+      const snapshot = {
+        practice: { practice_name: st.practice_name, practice_no: st.practice_no, address: st.address, phone: st.phone, email: st.email },
+        author: { name: me2.display_name, hpcsa_no: me2.hpcsa_no, discipline: me2.discipline ?? null, job_title: me2.job_title ?? null },
+        patient: { first_name: p.first_name, last_name: p.last_name, file_no: p.file_no, date_of_birth: p.date_of_birth, id_number: p.id_number },
+        membership: null,
+        funder: { name: f.name, kind: f.kind, contact_person: f.contact_person, phone: f.phone, email: f.email },
+        authorisations: authUsage(p_patient_id).filter((a) => a.funder_id === p_funder_id && a.status !== 'cancelled' && a.valid_from <= p_period_to && a.valid_to >= p_period_from)
+          .map((a) => ({ reference: a.reference, discipline: a.discipline, sessions_authorised: a.sessions_authorised, sessions_used: a.sessions_used, valid_from: a.valid_from, valid_to: a.valid_to, case_manager_name: a.case_manager_name, case_manager_email: a.case_manager_email })),
+        plans: db.treatment_plans.filter((tp) => tp.patient_id === p_patient_id && tp.started_on <= p_period_to && (!tp.ended_on || tp.ended_on >= p_period_from)).map((tp) => {
+          const groups = new Map();
+          for (const m of db.outcome_measures.filter((x) => x.plan_id === tp.id).sort((a, b) => (a.measured_on + a.created_at < b.measured_on + b.created_at ? -1 : 1))) {
+            const k = `${m.kind}|${m.label.toLowerCase()}|${m.side ?? ''}`;
+            const g = groups.get(k) ?? { kind: m.kind, label: m.label, side: m.side, unit: m.unit, first_value: m.value, first_on: m.measured_on, count: 0 };
+            Object.assign(g, { last_value: m.value, last_on: m.measured_on, count: g.count + 1 }); groups.set(k, g);
+          }
+          return { discipline: tp.discipline ?? null, condition: tp.condition, icd10_codes: tp.icd10_codes, goals: tp.goals, status: tp.status, started_on: tp.started_on, ended_on: tp.ended_on,
+            outcome_summary: tp.outcome_summary, author_name: authorName(tp.created_by),
+            sessions_in_period: db.encounters.filter((e) => e.patient_id === p_patient_id && jhbDay(e.seen_at) >= (tp.started_on > p_period_from ? tp.started_on : p_period_from)
+              && jhbDay(e.seen_at) <= (tp.ended_on && tp.ended_on < p_period_to ? tp.ended_on : p_period_to)
+              && covers(tp.discipline ?? db.staff.find((x) => x.user_id === e.clinician_id)?.discipline, db.staff.find((x) => x.user_id === e.clinician_id)?.discipline)).length,
+            scores: [...groups.values()] };
+        }),
+        text: { summary: (txt.summary ?? '').trim() || null, recommendations: (txt.recommendations ?? '').trim() || null, disciplines },
+      };
+      const row = { id: uuid(), patient_id: p_patient_id, funder_id: p_funder_id, period_from: p_period_from, period_to: p_period_to, snapshot, author: me.id, created_at: now(), last_sent_at: null };
+      db.funder_reports.push(row);
+      log(p_patient_id, 'create_funder_report', f.name);
+      return { ...row };
+    },
+    record_funder_report_sent: ({ p_id }) => {
+      clinicianOnly();
+      const r0 = db.funder_reports.find((x) => x.id === p_id);
+      if (!r0) throw new DbError('Report not found');
+      r0.last_sent_at = now();
+      log(r0.patient_id, 'send_funder_report', r0.snapshot.funder.name);
+      return r0.last_sent_at;
     },
     delete_measure: ({ p_id }) => {
       clinicianOnly();
@@ -672,6 +741,7 @@ function createFakeSupabase({ today, as = 'doctor' }) {
       if (method === 'POST') {
         const input = JSON.parse(body);
         if (name === 'exercises' && me.role !== 'clinician') throw new DbError('new row violates row-level security policy for table "exercises"', 403, '42501');
+        if (name === 'funders') for (const r of (Array.isArray(input) ? input : [input])) if (db.funders.some((e) => e.name.trim().toLowerCase() === String(r.name).trim().toLowerCase())) throw new DbError('duplicate key value violates unique constraint "funders_name_key"', 409, '23505');
         if (name === 'exercises') for (const r of (Array.isArray(input) ? input : [input])) if (db.exercises.some((e) => e.name.trim().toLowerCase() === String(r.name).trim().toLowerCase())) throw new DbError('duplicate key value violates unique constraint "exercises_name_key"', 409, '23505');
         const created = (Array.isArray(input) ? input : [input]).map((r) => {
           const row = { ...(defaults[name]?.() ?? {}), ...r };
@@ -708,7 +778,7 @@ function createFakeSupabase({ today, as = 'doctor' }) {
         if (name === 'payments' && rows.some((p) => invOf(p.invoice_id)?.status !== 'issued')) throw new DbError('Payments can only be recorded against issued invoices');
         if (name === 'claims' && rows.some((c) => db.payments.some((p) => p.claim_id === c.id))) throw new DbError('update or delete on table "claims" violates foreign key constraint', 409, '23503');
         if (name === 'appointments' && rows.some((a) => a.encounter_id || new Date(a.starts_at).getTime() < Date.now() - 86400000)) throw new DbError('Past or attended appointments are kept. Mark it as cancelled or no-show instead.');
-        if (['patients', 'expenses', 'medical_aid_memberships', 'documents'].includes(name)) throw new DbError(`permission denied for table ${name}`, 403, '42501');
+        if (['patients', 'expenses', 'medical_aid_memberships', 'documents', 'authorisations', 'funders'].includes(name)) throw new DbError(`permission denied for table ${name}`, 403, '42501');
         db[name] = db[name].filter((r) => !deleted.includes(r));
         if (name === 'invoices') db.invoice_lines = db.invoice_lines.filter((l) => !deleted.some((d) => d.id === l.invoice_id));
         if (name === 'invoice_lines') new Set(deleted.map((d) => d.invoice_id)).forEach(recalc);
