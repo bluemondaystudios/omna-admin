@@ -1,6 +1,6 @@
 import { FundingSection } from '../funding/FundingSection';
 import { Link, useNavigate, useParams } from 'react-router';
-import { usePatient, useReferrers, useSavePatient } from '../../lib/api';
+import { useAccounting, usePatient, useReferrers, useSavePatient } from '../../lib/api';
 import { referrerLabel } from '../referrals/ReferrersPage';
 import { friendlyError } from '../../lib/supabase';
 import { ageSex, patientName } from '../../lib/patientDisplay';
@@ -15,6 +15,9 @@ import { DocumentsSection } from './DocumentsSection';
 import { VisitsSection } from '../clinical/VisitsSection';
 import { AccountSection } from './AccountSection';
 import { PatientAppointments } from '../diary/PatientAppointments';
+import { CasesSection } from '../cases/CasesSection';
+import { PAYMENT_LABEL } from '../../lib/cases';
+import { formatZAR } from '../../lib/money';
 
 function Row({ label, value }: { label: string; value: string | null | undefined }) {
   if (!value) return null;
@@ -33,6 +36,7 @@ export function PatientDetail() {
   const q = usePatient(id);
   const save = useSavePatient();
   const referrers = useReferrers();
+  const accounting = useAccounting();
   if (q.isError) return <p className="alert alert-error">Couldn't load this patient. {friendlyError(q.error)}</p>;
   if (!q.data) return <div className="page" aria-busy="true" />;
   const p = q.data;
@@ -54,6 +58,8 @@ export function PatientDetail() {
         </div>
       ) : null}
 
+      <CasesSection patientId={p.id} />
+
       <MedicalAidSection patientId={p.id} />
 
       <FundingSection patientId={p.id} />
@@ -73,7 +79,7 @@ export function PatientDetail() {
 
       <VisitsSection patientId={p.id} />
 
-      <AccountSection patientId={p.id} />
+      {accounting ? <AccountSection patientId={p.id} /> : null}
 
       <DocumentsSection patientId={p.id} />
 
@@ -87,6 +93,9 @@ export function PatientDetail() {
           <Row label="Other phone" value={p.alt_phone} />
           <Row label="Email" value={p.email} />
           <Row label="Address" value={p.address} />
+          <Row label="Town" value={p.town} />
+          <Row label="Payment type" value={p.payment_type ? PAYMENT_LABEL[p.payment_type] : null} />
+          <Row label="Cash rate" value={p.cash_rate_cents == null ? null : `${formatZAR(p.cash_rate_cents)} per session`} />
           <Row label="Language" value={p.language} />
           <Row label="Next of kin" value={[p.next_of_kin_name, p.next_of_kin_relationship && `(${p.next_of_kin_relationship})`, p.next_of_kin_phone].filter(Boolean).join(' ') || null} />
           <Row label="Referred by" value={(() => { const r = referrers.data?.find((x) => x.id === p.referrer_id); return r ? referrerLabel(r) : null; })()} />

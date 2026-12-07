@@ -18,60 +18,81 @@ function UploadForm({ patientId, onDone }: { patientId: string; onDone: () => vo
   const online = useOnline();
   const upload = useUploadDocument();
   const kinds = kindsFor(canSeeClinical(staff));
-  const [file, setFile] = useState<File | null>(null);
+  const [files, setFiles] = useState<File[]>([]);
   const [kind, setKind] = useState<DocumentKind>('medical_aid_card');
   const [title, setTitle] = useState('');
   const [date, setDate] = useState(todayISO());
+  // Several files go up one after another; any that fail stay listed to try again
+  const [progress, setProgress] = useState<{ done: number; total: number; failed: string[] } | null>(null);
   const camera = useRef<HTMLInputElement>(null);
   const picker = useRef<HTMLInputElement>(null);
+  const busy = !!progress && progress.done < progress.total;
 
-  const pick = (f: File | undefined) => {
-    if (f) setFile(f);
+  const pick = (list: FileList | null) => {
+    if (list && list.length) { setFiles(Array.from(list)); setProgress(null); }
   };
+  const nameOf = (f: File) => f.name.replace(/\.[^.]+$/, '');
+
+  async function submit() {
+    if (!files.length) return;
+    const failed: string[] = [];
+    const remaining: File[] = [];
+    setProgress({ done: 0, total: files.length, failed });
+    for (const [i, file] of files.entries()) {
+      const label = files.length === 1 ? title.trim() || documentKindLabel(kind) : `${title.trim() || documentKindLabel(kind)}: ${nameOf(file)}`;
+      const ok = await attempt(() => upload.mutateAsync({ patientId, kind, title: label.slice(0, 200), documentDate: date || null, file }));
+      if (!ok) { failed.push(file.name); remaining.push(file); }
+      setProgress({ done: i + 1, total: files.length, failed: [...failed] });
+    }
+    if (!failed.length) onDone();
+    else setFiles(remaining);
+  }
 
   return (
-    <form
-      className="form"
-      noValidate
-      onSubmit={async (e) => {
-        e.preventDefault();
-        if (!file) return;
-        if (await attempt(() => upload.mutateAsync({ patientId, kind, title: title.trim() || documentKindLabel(kind), documentDate: date || null, file }))) onDone();
-      }}
-    >
+    <form className="form" noValidate onSubmit={(e) => { e.preventDefault(); void submit(); }}>
       <div className="row-2">
         <button type="button" className="btn btn-secondary" onClick={() => camera.current?.click()}>
           <Icon name="camera" /> Take photo
         </button>
         <button type="button" className="btn btn-secondary" onClick={() => picker.current?.click()}>
-          <Icon name="download" /> Choose file
+          <Icon name="download" /> Choose files
         </button>
       </div>
-      <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={(e) => pick(e.target.files?.[0])} />
-      <input ref={picker} type="file" accept="image/*,application/pdf" hidden data-testid="file-picker" onChange={(e) => pick(e.target.files?.[0])} />
-      {file ? (
-        <p className="alert alert-info">
-          {file.type === 'application/pdf' ? 'PDF' : 'Photo'} ready: {file.name}
-        </p>
+      <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={(e) => pick(e.target.files)} />
+      <input ref={picker} type="file" accept="image/*,application/pdf" multiple hidden data-testid="file-picker" onChange={(e) => pick(e.target.files)} />
+      {files.length === 1 ? (
+        <p className="alert alert-info">{files[0]!.type === 'application/pdf' ? 'PDF' : 'Photo'} ready: {files[0]!.name}</p>
+      ) : files.length > 1 ? (
+        <p className="alert alert-info">{files.length} files ready. Each is saved as its own document, named after the file.</p>
       ) : (
-        <p className="muted small">Photos are made smaller before they upload. PDFs up to 15 MB.</p>
+        <p className="muted small">Choose one file or many at once (for example 30 clinical information sheets). Photos are made smaller before they upload. PDFs up to 15 MB.</p>
       )}
-      <Field id="d-kind" label="What is it?">
+      <Field id="d-kind" label={files.length > 1 ? 'What are they?' : 'What is it?'}>
         <select id="d-kind" className="input" value={kind} onChange={(e) => setKind(e.target.value as DocumentKind)}>
           {kinds.map((k) => (
             <option key={k.kind} value={k.kind}>{k.label}</option>
           ))}
         </select>
       </Field>
-      <Field id="d-title" label="Description" optional>
+      <Field id="d-title" label="Description" optional hint={files.length > 1 ? 'Put before each file’s name' : undefined}>
         <input id="d-title" className="input" placeholder={documentKindLabel(kind)} value={title} onChange={(e) => setTitle(e.target.value)} />
       </Field>
       <Field id="d-date" label="Date on the document" optional>
         <input id="d-date" className="input" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
       </Field>
-      {upload.isError ? <p className="alert alert-error" role="alert">{friendlyError(upload.error)}</p> : null}
-      <button type="submit" className="btn btn-primary btn-block" disabled={!online || !file || upload.isPending}>
-        {upload.isPending ? 'Uploading…' : 'Save document'}
+      {progress ? (
+        <div role="status">
+          <div className="progress-bar" aria-hidden="true"><span style={{ width: `${Math.round((progress.done * 100) / progress.total)}%` }} /></div>
+          <p className="muted small">{busy ? `Uploading ${progress.done + 1} of ${progress.total}…` : `${progress.total - progress.failed.length} of ${progress.total} saved.`}</p>
+        </div>
+      ) : null}
+      {progress && !busy && progress.failed.length ? (
+        <p className="alert alert-error" role="alert">
+          {progress.failed.length === 1 ? 'One file' : `${progress.failed.length} files`} didn't upload: {progress.failed.join(', ')}. {upload.error ? friendlyError(upload.error) : ''} Tap Save again to retry {progress.failed.length === 1 ? 'it' : 'them'}.
+        </p>
+      ) : null}
+      <button type="submit" className="btn btn-primary btn-block" disabled={!online || !files.length || busy}>
+        {busy ? 'Uploading…' : files.length > 1 ? `Save ${files.length} documents` : 'Save document'}
       </button>
     </form>
   );
@@ -165,7 +186,7 @@ export function DocumentsSection({ patientId }: { patientId: string }) {
       ) : null}
       {!canSeeClinical(staff) ? <p className="muted small">Clinical documents are only shown to clinicians.</p> : null}
 
-      <Sheet open={adding} onClose={() => setAdding(false)} title="Add document">
+      <Sheet open={adding} onClose={() => setAdding(false)} title="Add documents">
         {adding ? <UploadForm patientId={patientId} onDone={() => setAdding(false)} /> : null}
       </Sheet>
       <Sheet open={viewing !== null} onClose={() => setViewing(null)} title={viewing?.title ?? 'Document'}>

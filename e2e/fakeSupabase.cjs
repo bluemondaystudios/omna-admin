@@ -6,7 +6,7 @@ const crypto = require('node:crypto');
 
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 
-function createFakeSupabase({ today, as = 'doctor' }) {
+function createFakeSupabase({ today, as = 'doctor', accounting = false }) {
   const people = {
     doctor: { id: '00000000-0000-0000-0000-00000000000d', email: 'doctor@example.com', display_name: 'Faatimah Essop', role: 'clinician', is_admin: true, discipline: 'speech_audiology' },
     reception: { id: '00000000-0000-0000-0000-00000000000c', email: 'reception@example.com', display_name: 'Lindiwe Khumalo', role: 'reception', is_admin: false },
@@ -23,7 +23,7 @@ function createFakeSupabase({ today, as = 'doctor' }) {
       address: 'K90 Centre, Suite N5B, Cnr North Rand & Rondebult Rd, Jansen Park, Boksburg, 1459', phone: '076 034 4131', alt_phone: null,
       email: 'info@omnacare.co.za', bank_name: null, account_name: null, account_no: null, branch_code: null, account_type: null,
       vat_registered: false, vat_no: null, vat_rate_bp: 1500, file_prefix: 'OC-', invoice_prefix: 'INV-', payment_terms_days: 30,
-      invoice_footer: 'Bringing rehabilitation home', financial_year_start_month: 3, idle_sign_out_minutes: 15, require_mfa: true, diary_start: '09:00:00', diary_end: '17:00:00', slot_minutes: 60, last_backup_at: null, updated_at: ts,
+      invoice_footer: 'Bringing rehabilitation home', financial_year_start_month: 3, idle_sign_out_minutes: 15, require_mfa: true, diary_start: '09:00:00', diary_end: '17:00:00', slot_minutes: 60, use_accounting: accounting, last_backup_at: null, updated_at: ts,
     }],
     schemes: ['Affinity Health', 'Bestmed', 'Bonitas', 'Discovery Health', 'Kaelo', 'Sizwe Hosmed'].map((name) => ({ id: uuid(), name, active: true })),
     patients: [],
@@ -39,6 +39,7 @@ function createFakeSupabase({ today, as = 'doctor' }) {
     case_conferences: [],
     funders: [],
     authorisations: [],
+    cases: [],
     funder_reports: [],
     case_actions: [],
     report_letters: [],
@@ -59,13 +60,13 @@ function createFakeSupabase({ today, as = 'doctor' }) {
   const logins = { 'sister@example.com': uuid() }; // a login that exists but isn't staff yet
   let fileCounter = 0;
   const storage = new Map();
-  const isClinicalKind = (k) => !['id_document', 'medical_aid_card', 'consent_form', 'other_admin'].includes(k);
+  const isClinicalKind = (k) => !['id_document', 'medical_aid_card', 'consent_form', 'other_admin', 'authorisation_letter', 'ma_application'].includes(k);
   const searchText = (p) => [p.first_name, p.last_name, p.preferred_name, p.file_no, p.id_number, p.passport_no,
     ...[p.phone, p.alt_phone].map((v) => (v || '').replace(/\D/g, '').replace(/^27(\d{9})$/, '0$1'))].map((v) => v ?? '').join(' ').toLowerCase();
 
   const defaults = {
     patients: () => ({ id: uuid(), preferred_name: null, id_number: null, passport_no: null, date_of_birth: null, sex: null, phone: null, alt_phone: null, email: null,
-      address: null, language: null, next_of_kin_name: null, next_of_kin_phone: null, next_of_kin_relationship: null, admin_notes: null, referrer_id: null, archived: false, created_at: now(), updated_at: now() }),
+      address: null, language: null, next_of_kin_name: null, next_of_kin_phone: null, next_of_kin_relationship: null, admin_notes: null, referrer_id: null, town: null, payment_type: null, cash_rate_cents: null, archived: false, created_at: now(), updated_at: now() }),
     medical_aid_memberships: () => ({ id: uuid(), plan: null, dependant_code: null, is_main_member: true, main_member_name: null, main_member_id_number: null, main_member_phone: null, valid_from: null, valid_to: null, created_at: now(), updated_at: now() }),
     schemes: () => ({ id: uuid(), active: true }),
     invoices: () => ({ id: uuid(), seq: null, number: null, status: 'draft', encounter_id: null, bill_to: 'patient', membership_id: null, patient_snapshot: null,
@@ -88,8 +89,14 @@ function createFakeSupabase({ today, as = 'doctor' }) {
   function beforeInsert(table, row) {
     if (table === 'patients') {
       if (row.id_number && db.patients.some((p) => p.id_number === row.id_number)) throw new DbError('duplicate key value violates unique constraint "patients_id_number_key"', 409, '23505');
-      fileCounter += 1;
-      row.file_no = db.practice_settings[0].file_prefix + String(fileCounter).padStart(5, '0');
+      const typed = (row.file_no ?? '').trim().toUpperCase();
+      if (typed) {
+        if (db.patients.some((p) => (p.file_no ?? '').toUpperCase() === typed)) throw new DbError(`File number ${typed} is already used by another patient`);
+        row.file_no = typed;
+      } else {
+        do { fileCounter += 1; row.file_no = db.practice_settings[0].file_prefix + String(fileCounter).padStart(5, '0'); }
+        while (db.patients.some((p) => p.file_no === row.file_no));
+      }
     }
     if (table === 'invoices') {
       if (row.bill_to === 'medical_aid' && !row.membership_id) throw new DbError('new row for relation "invoices" violates check constraint "medical_aid_needs_membership"', 400, '23514');
@@ -507,6 +514,53 @@ function createFakeSupabase({ today, as = 'doctor' }) {
       return rows;
     },
     authorisation_usage: ({ p_patient_id }) => authUsage(p_patient_id),
+    save_case: ({ p_id, p_patient_id, p, p_auth }) => {
+      if (!p.discipline) throw new DbError('Choose the discipline');
+      if (p.therapist_id && db.staff.find((x) => x.user_id === p.therapist_id)?.role !== 'clinician') throw new DbError('The therapist must be a clinician on the staff list');
+      let c = p_id ? db.cases.find((x) => x.id === p_id) : null;
+      if (p_id && !c) throw new DbError('Case not found');
+      const active = p.active ?? true;
+      if (active && db.cases.some((x) => x.id !== p_id && x.patient_id === p_patient_id && x.discipline === p.discipline && x.active)) {
+        throw new DbError(`This patient already has an active ${p.discipline.replace(/_/g, ' ')} case. Open that one, or set it inactive first.`);
+      }
+      let authId = c?.authorisation_id ?? null;
+      if (p_auth) {
+        if (!p_auth.funder_id) throw new DbError('Choose the medical aid or funder for the authorisation');
+        const fields = { funder_id: p_auth.funder_id, reference: p_auth.reference || null, discipline: p.discipline, sessions_authorised: p_auth.sessions_authorised,
+          sessions_used_before: p_auth.sessions_used_before ?? 0, valid_from: p_auth.valid_from, valid_to: p_auth.valid_to };
+        const a = authId ? db.authorisations.find((x) => x.id === authId) : null;
+        if (a) Object.assign(a, fields, { updated_at: now() });
+        else { authId = uuid(); db.authorisations.push({ id: authId, patient_id: p_patient_id, case_manager_name: null, case_manager_email: null, case_manager_phone: null, notes: null, cancelled_at: null, cancel_reason: null, created_at: now(), updated_at: now(), ...fields }); }
+      }
+      const row = { patient_id: p_patient_id, discipline: p.discipline, therapist_id: p.therapist_id || null, start_date: p.start_date || today, active,
+        session_minutes: p.session_minutes ?? null, sessions_per_week: p.sessions_per_week ?? null, diagnosis: p.diagnosis || null, icd10_codes: p.icd10_codes ?? [],
+        authorisation_id: authId, sessions_allocated: p.sessions_allocated ?? null, sessions_previous: p.sessions_previous ?? 0,
+        consent_on: p.consent_on || null, sos_on: p.sos_on || null, fa_on: p.fa_on || null, amtp_draft_on: p.amtp_draft_on || null, ma_app_on: p.ma_app_on || null,
+        amtp_final_on: p.amtp_final_on || null, pmb_submitted_on: p.pmb_submitted_on || null, auth_received_on: p.auth_received_on || null,
+        commission: !!p.commission, assessment_invoice: p.assessment_invoice || 'pending', action_note: p.action_note || null, updated_at: now() };
+      if (c) Object.assign(c, row);
+      else { c = { id: uuid(), created_at: now(), ...row }; db.cases.push(c); }
+      return c.id;
+    },
+    case_overview: ({ p_patient_id }) => db.cases.filter((c) => !p_patient_id || c.patient_id === p_patient_id).map((c) => {
+      const p = db.patients.find((x) => x.id === c.patient_id);
+      const a = db.authorisations.find((x) => x.id === c.authorisation_id);
+      const f = a ? db.funders.find((x) => x.id === a.funder_id) : null;
+      const m = db.medical_aid_memberships.filter((x) => x.patient_id === p.id && (!x.valid_to || x.valid_to >= today))[0];
+      const usage = a ? authUsage(p.id).find((u) => u.id === a.id) : null;
+      const current = db.encounters.filter((e) => e.patient_id === c.patient_id && covers(c.discipline, db.staff.find((s2) => s2.user_id === e.clinician_id)?.discipline)
+        && jhbDay(e.seen_at) >= (a?.valid_from ?? c.start_date) && (!a || jhbDay(e.seen_at) <= a.valid_to)).length;
+      const allocated = a ? a.sessions_authorised : (c.sessions_allocated ?? 0);
+      const previous = a ? (a.sessions_used_before ?? 0) : c.sessions_previous;
+      const steps = ['consent_on', 'sos_on', 'fa_on', 'amtp_draft_on', 'ma_app_on', 'amtp_final_on', 'pmb_submitted_on', 'auth_received_on'].filter((k) => c[k]).length;
+      return { ...c, file_no: p.file_no, first_name: p.first_name, last_name: p.last_name, sex: p.sex, date_of_birth: p.date_of_birth, id_number: p.id_number, address: p.address,
+        town: p.town ?? null, phone: p.phone, email: p.email, payment_type: p.payment_type ?? null, cash_rate_cents: p.cash_rate_cents ?? null, patient_archived: p.archived,
+        referrer_name: db.referrers.find((r) => r.id === p.referrer_id)?.name ?? null, scheme_name: m ? db.schemes.find((x) => x.id === m.scheme_id)?.name ?? null : null,
+        plan: m?.plan ?? null, member_no: m?.member_no ?? null, dependant_code: m?.dependant_code ?? null, therapist_name: db.staff.find((x) => x.user_id === c.therapist_id)?.display_name ?? null,
+        funder_id: a?.funder_id ?? null, funder_name: f?.name ?? null, auth_reference: a?.reference ?? null, auth_from: a?.valid_from ?? null, auth_to: a?.valid_to ?? null, auth_status: usage?.status ?? null,
+        sessions_allocated: allocated, sessions_previous: previous, sessions_current: current, sessions_total: previous + current, sessions_balance: allocated - previous - current,
+        steps_done: steps, pct_complete: Math.floor((steps * 100) / 8) };
+    }).sort((x, y) => x.last_name.localeCompare(y.last_name) || Number(y.active) - Number(x.active)),
     create_funder_report: ({ p_patient_id, p_funder_id, p_period_from, p_period_to, p_text }) => {
       clinicianOnly();
       if (!p_period_from || !p_period_to || p_period_to < p_period_from) throw new DbError('Choose the period the report covers');

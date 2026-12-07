@@ -20,6 +20,10 @@ export interface Patient {
   next_of_kin_relationship: string | null;
   admin_notes: string | null;
   referrer_id: string | null;
+  /** Phase 4 (migration 0016) */
+  town?: string | null;
+  payment_type?: 'medical_aid' | 'cash' | 'eft' | null;
+  cash_rate_cents?: number | null;
   archived: boolean;
   created_at: string;
   updated_at: string;
@@ -48,8 +52,8 @@ export interface Membership {
 }
 
 export type DocumentKind =
-  | 'id_document' | 'medical_aid_card' | 'consent_form' | 'other_admin'
-  | 'lab_result' | 'referral_letter' | 'script' | 'scanned_note' | 'imaging' | 'sick_note' | 'other_clinical';
+  | 'id_document' | 'medical_aid_card' | 'consent_form' | 'authorisation_letter' | 'ma_application' | 'other_admin'
+  | 'clinical_info_sheet' | 'lab_result' | 'referral_letter' | 'script' | 'scanned_note' | 'imaging' | 'sick_note' | 'other_clinical';
 
 export interface PatientDocument {
   id: string;
@@ -94,6 +98,8 @@ export interface PracticeSettings {
   diary_start?: string;
   diary_end?: string;
   slot_minutes?: number;
+  /** Billing, expenses and the tax pack are shown only when on (migration 0016; Omnacare: off) */
+  use_accounting?: boolean;
   icd10_source?: string | null;
   icd10_imported_at?: string | null;
   updated_at: string;
@@ -586,4 +592,90 @@ export interface FunderReport {
   author: string;
   created_at: string;
   last_sent_at: string | null;
+}
+
+// ---------------------------------------------------------------------------
+// The patient master (phase 4, migration 0016)
+// ---------------------------------------------------------------------------
+
+export type PaymentType = 'medical_aid' | 'cash' | 'eft';
+export type AssessmentInvoice = 'pending' | 'invoiced' | 'complete';
+export type ChecklistKey = 'consent_on' | 'sos_on' | 'fa_on' | 'amtp_draft_on' | 'ma_app_on' | 'amtp_final_on' | 'pmb_submitted_on' | 'auth_received_on';
+
+/** A patient in one discipline, as case_overview() returns it */
+export interface CaseRow extends Record<ChecklistKey, string | null> {
+  id: string;
+  patient_id: string;
+  file_no: string | null;
+  first_name: string;
+  last_name: string;
+  sex: Patient['sex'];
+  date_of_birth: string | null;
+  id_number: string | null;
+  address: string | null;
+  town: string | null;
+  phone: string | null;
+  email: string | null;
+  payment_type: PaymentType | null;
+  cash_rate_cents: number | null;
+  patient_archived: boolean;
+  referrer_name: string | null;
+  scheme_name: string | null;
+  plan: string | null;
+  member_no: string | null;
+  dependant_code: string | null;
+  discipline: string;
+  therapist_id: string | null;
+  therapist_name: string | null;
+  start_date: string;
+  active: boolean;
+  session_minutes: number | null;
+  sessions_per_week: number | null;
+  diagnosis: string | null;
+  icd10_codes: string[];
+  authorisation_id: string | null;
+  funder_id: string | null;
+  funder_name: string | null;
+  auth_reference: string | null;
+  auth_from: string | null;
+  auth_to: string | null;
+  auth_status: string | null;
+  sessions_allocated: number;
+  sessions_previous: number;
+  sessions_current: number;
+  sessions_total: number;
+  sessions_balance: number;
+  steps_done: number;
+  pct_complete: number;
+  commission: boolean;
+  assessment_invoice: AssessmentInvoice;
+  action_note: string | null;
+  updated_at: string;
+}
+
+/** What save_case() takes (p) */
+export interface CaseInput extends Partial<Record<ChecklistKey, string | null>> {
+  discipline: string;
+  therapist_id: string | null;
+  start_date: string;
+  active: boolean;
+  session_minutes: number | null;
+  sessions_per_week: number | null;
+  diagnosis: string | null;
+  icd10_codes: string[];
+  sessions_allocated: number | null;
+  sessions_previous: number;
+  commission: boolean;
+  assessment_invoice: AssessmentInvoice;
+  action_note: string | null;
+}
+
+/** The PMB authorisation part of save_case() (p_auth) */
+export interface CaseAuthInput {
+  funder_id: string;
+  reference: string | null;
+  valid_from: string;
+  valid_to: string;
+  sessions_authorised: number;
+  sessions_used_before: number;
 }

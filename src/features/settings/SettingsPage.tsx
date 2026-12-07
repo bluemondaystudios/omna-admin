@@ -42,6 +42,7 @@ const schema = z
     financial_year_start_month: z.string().transform(Number),
     idle_sign_out_minutes: whole('Between 5 and 240 minutes', 5, 240),
     require_mfa: z.boolean(),
+    use_accounting: z.boolean(),
     diary_start: z.string().regex(/^\d{2}:\d{2}/, 'Choose the opening time'),
     diary_end: z.string().regex(/^\d{2}:\d{2}/, 'Choose the closing time'),
     slot_minutes: z.string().transform(Number),
@@ -77,6 +78,7 @@ export function SettingsPage() {
       invoice_footer: t(s.invoice_footer), financial_year_start_month: String(s.financial_year_start_month),
       idle_sign_out_minutes: String(s.idle_sign_out_minutes),
       require_mfa: !!s.require_mfa,
+      use_accounting: !!s.use_accounting,
       diary_start: (s.diary_start ?? '09:00').slice(0, 5), diary_end: (s.diary_end ?? '18:00').slice(0, 5), slot_minutes: String(s.slot_minutes ?? 60),
     });
   }, [q.data, reset]);
@@ -169,6 +171,16 @@ export function SettingsPage() {
             {[15, 20, 30, 45, 60].map((m) => <option key={m} value={m}>{m} minutes</option>)}
           </select>
         </Field>
+      </fieldset>
+
+      <fieldset className="fieldset card" disabled={!canEdit}>
+        <legend>Accounting</legend>
+        <label className="check"><input type="checkbox" {...register('use_accounting')} /> Use billing and accounting</label>
+        <p className="muted small">
+          {watch('use_accounting')
+            ? 'On: Billing (invoices, payments, claims), Expenses and Reports with the tax-year pack are in the menus.'
+            : 'Off: those screens are hidden, so the app is about patients, cases and the team. Nothing is deleted; switch it on any time.'}
+        </p>
       </fieldset>
 
       <fieldset className="fieldset card" disabled={!canEdit}>

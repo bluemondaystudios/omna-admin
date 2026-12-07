@@ -7,7 +7,7 @@ import type { ZipEntry } from './zip';
 
 export const BACKUP_TABLES = [
   'practice_settings', 'staff', 'schemes', 'patients', 'medical_aid_memberships', 'encounters', 'appointments',
-  'invoices', 'invoice_lines', 'claims', 'payments', 'expenses', 'billing_items', 'exercises', 'referrers', 'funders', 'authorisations', 'audit_log', 'access_log',
+  'invoices', 'invoice_lines', 'claims', 'payments', 'expenses', 'billing_items', 'exercises', 'referrers', 'funders', 'authorisations', 'cases', 'audit_log', 'access_log',
 ] as const;
 export type BackupTable = (typeof BACKUP_TABLES)[number];
 

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { useCheckIn, useDeleteAppointment, useSaveAppointment, useSettings, useStaffList } from '../../lib/api';
+import { useAccounting, useCheckIn, useDeleteAppointment, useSaveAppointment, useSettings, useStaffList } from '../../lib/api';
 import { friendlyError } from '../../lib/supabase';
 import { SOURCE_LABEL, STATUS_LABEL, STATUS_TONE, dateOf, dayLabel, reminderText, timeOf, type AppointmentStatus } from '../../lib/diary';
 import { whatsAppLink } from '../../lib/whatsapp';
@@ -29,6 +29,7 @@ export function AppointmentDetail({ appointment: a, onClose }: { appointment: Ap
   const online = useOnline();
   const me = useStaff();
   const settings = useSettings();
+  const accounting = useAccounting();
   const staff = useStaffList();
   const checkIn = useCheckIn();
   const save = useSaveAppointment();
@@ -96,11 +97,11 @@ export function AppointmentDetail({ appointment: a, onClose }: { appointment: Ap
       {a.status === 'arrived' ? (
         <div className="detail-actions">
           {canSeeClinical(me) && a.encounter_id && a.patient_id ? <Link className="btn btn-primary" to={`/patients/${a.patient_id}/notes/new?visit=${a.encounter_id}`} onClick={onClose}>Write note</Link> : null}
-          {a.encounter_id && a.patient_id ? <Link className="btn btn-secondary" to={`/billing/new?patient=${a.patient_id}&visit=${a.encounter_id}`} onClick={onClose}>Bill</Link> : null}
+          {accounting && a.encounter_id && a.patient_id ? <Link className="btn btn-secondary" to={`/billing/new?patient=${a.patient_id}&visit=${a.encounter_id}`} onClick={onClose}>Bill</Link> : null}
           <button type="button" className="btn btn-secondary" disabled={!online} onClick={() => setStatus('seen')}>Mark as seen</button>
         </div>
       ) : null}
-      {a.status === 'seen' && a.encounter_id && a.patient_id ? (
+      {accounting && a.status === 'seen' && a.encounter_id && a.patient_id ? (
         <Link className="btn btn-secondary btn-block" to={`/billing/new?patient=${a.patient_id}&visit=${a.encounter_id}`} onClick={onClose}>Bill this visit</Link>
       ) : null}
       {a.status === 'cancelled' || a.status === 'no_show' ? (

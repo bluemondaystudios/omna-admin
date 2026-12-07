@@ -6,25 +6,28 @@ import { Sheet } from './Sheet';
 import { useOnline } from '../lib/useOnline';
 import { roleLabel } from '../lib/roles';
 import { useStaff } from '../features/auth/StaffContext';
+import { useAccounting } from '../lib/api';
 
 type Tab = { to: string; label: string; icon: IconName; end?: boolean };
 // Rail (laptop): everything. Bottom bar (phone): four around the New button; Billing is under More there.
-const RAIL: Tab[] = [
+// Without accounting (Settings), the rail shows the patient master instead of Billing.
+const BILLING_TAB: Tab = { to: '/billing', label: 'Billing', icon: 'invoice' };
+const MASTER_TAB: Tab = { to: '/master', label: 'Master list', icon: 'idCard' };
+const railFor = (accounting: boolean): Tab[] => [
   { to: '/', label: 'Today', icon: 'home', end: true },
   { to: '/diary', label: 'Diary', icon: 'calendar' },
   { to: '/patients', label: 'Patients', icon: 'users' },
-  { to: '/billing', label: 'Billing', icon: 'invoice' },
+  accounting ? BILLING_TAB : MASTER_TAB,
   { to: '/more', label: 'More', icon: 'more' },
 ];
-const BOTTOM: [Tab, Tab, Tab, Tab] = [RAIL[0]!, RAIL[1]!, RAIL[2]!, RAIL[4]!];
 
 // Quick actions without a screen yet show as "coming soon".
-const QUICK_ACTIONS: { label: string; hint: string; icon: IconName; to?: string }[] = [
+const QUICK_ACTIONS: { label: string; hint: string; icon: IconName; to?: string; accounting?: boolean }[] = [
   { label: 'New patient', hint: 'Register someone at reception', icon: 'person', to: '/patients/new' },
   { label: 'Book appointment', hint: 'Phone, WhatsApp or walk-in', icon: 'calendar', to: '/diary?book=1' },
-  { label: 'New invoice', hint: 'Bill a visit, cash or medical aid', icon: 'invoice', to: '/billing/new' },
-  { label: 'Record payment', hint: 'Money received for an invoice', icon: 'cash', to: '/billing?filter=unpaid' },
-  { label: 'Log expense', hint: 'Snap the slip', icon: 'camera', to: '/expenses/new' },
+  { label: 'New invoice', hint: 'Bill a visit, cash or medical aid', icon: 'invoice', to: '/billing/new', accounting: true },
+  { label: 'Record payment', hint: 'Money received for an invoice', icon: 'cash', to: '/billing?filter=unpaid', accounting: true },
+  { label: 'Log expense', hint: 'Snap the slip', icon: 'camera', to: '/expenses/new', accounting: true },
 ];
 
 function TabLink({ to, label, icon, end }: Tab) {
@@ -41,7 +44,9 @@ export function AppShell() {
   const navigate = useNavigate();
   const staff = useStaff();
   const [quickOpen, setQuickOpen] = useState(false);
-  const [first, second, third, fourth] = BOTTOM;
+  const accounting = useAccounting();
+  const RAIL = railFor(accounting);
+  const [first, second, third, fourth] = [RAIL[0]!, RAIL[1]!, RAIL[2]!, RAIL[4]!];
 
   const newButton = (className: string) => (
     <button type="button" className={className} onClick={() => setQuickOpen(true)} aria-haspopup="dialog">
@@ -90,7 +95,7 @@ export function AppShell() {
 
       <Sheet open={quickOpen} onClose={() => setQuickOpen(false)} title="New">
         <ul className="action-list">
-          {QUICK_ACTIONS.map((a) => (
+          {QUICK_ACTIONS.filter((a) => accounting || !a.accounting).map((a) => (
             <li key={a.label}>
               <button type="button" className="action-row" disabled={!a.to}
                 onClick={() => {
