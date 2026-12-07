@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { useEncounters, useSaveEncounter, useStaffList } from '../../lib/api';
+import { useAccounting, useEncounters, useSaveEncounter, useStaffList } from '../../lib/api';
 import { friendlyError } from '../../lib/supabase';
 import { formatDateTime } from '../../lib/dates';
 import { attempt } from '../../lib/attempt';
@@ -52,6 +52,7 @@ function VisitForm({ patientId, visit, onDone }: { patientId: string; visit?: En
 export function VisitsSection({ patientId }: { patientId: string }) {
   const me = useStaff();
   const q = useEncounters(patientId);
+  const accounting = useAccounting();
   const staff = useStaffList();
   const [open, setOpen] = useState<Encounter | 'new' | null>(null);
   const name = (id: string | null) => (id ? staff.data?.find((s) => s.user_id === id)?.display_name : null);
@@ -80,7 +81,7 @@ export function VisitsSection({ patientId }: { patientId: string }) {
                 {canSeeClinical(me) ? (
                   <Link className="btn btn-secondary btn-sm" to={`/patients/${patientId}/notes/new?visit=${v.id}`}>Note</Link>
                 ) : null}
-                <Link className="btn btn-secondary btn-sm" to={`/billing/new?patient=${patientId}&visit=${v.id}`}>Bill</Link>
+                {accounting ? <Link className="btn btn-secondary btn-sm" to={`/billing/new?patient=${patientId}&visit=${v.id}`}>Bill</Link> : null}
               </span>
             </li>
           ))}

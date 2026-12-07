@@ -19,6 +19,9 @@ import { InvoiceEditorPage } from './features/billing/InvoiceEditorPage';
 import { PriceListPage } from './features/settings/PriceListPage';
 import { ExpenseDetail, ExpensesPage, LogExpensePage } from './features/expenses/ExpensePages';
 import { ReportsPage } from './features/reports/ReportsPage';
+import { AccountingOnly } from './features/settings/AccountingOnly';
+import { CaseEditorPage } from './features/cases/CaseEditorPage';
+import { MasterPage } from './features/cases/MasterPage';
 import { BackupPage } from './features/backup/BackupPage';
 import { DiaryPage } from './features/diary/DiaryPage';
 
@@ -65,23 +68,28 @@ export const router = createHashRouter([
       { path: 'access-log', element: <AccessLogPage /> },
       { path: 'settings', element: <SettingsPage /> },
       { path: 'staff', element: <StaffPage /> },
-      { path: 'billing', element: <BillingPage /> },
-      { path: 'billing/new', element: <InvoiceEditorPage /> },
-      { path: 'billing/:id/edit', element: <InvoiceEditorPage /> },
+      { path: 'billing', element: <AccountingOnly><BillingPage /></AccountingOnly> },
+      { path: 'billing/new', element: <AccountingOnly><InvoiceEditorPage /></AccountingOnly> },
+      { path: 'billing/:id/edit', element: <AccountingOnly><InvoiceEditorPage /></AccountingOnly> },
       {
         path: 'billing/:id',
         element: (
-          <Suspense fallback={<div className="page" aria-busy="true" />}>
-            <InvoiceDetailPage />
-          </Suspense>
+          <AccountingOnly>
+            <Suspense fallback={<div className="page" aria-busy="true" />}>
+              <InvoiceDetailPage />
+            </Suspense>
+          </AccountingOnly>
         ),
       },
-      { path: 'settings/prices', element: <PriceListPage /> },
-      { path: 'expenses', element: <ExpensesPage /> },
-      { path: 'expenses/new', element: <LogExpensePage /> },
-      { path: 'expenses/:id', element: <ExpenseDetail /> },
-      { path: 'reports', element: <ReportsPage /> },
+      { path: 'settings/prices', element: <AccountingOnly><PriceListPage /></AccountingOnly> },
+      { path: 'expenses', element: <AccountingOnly><ExpensesPage /></AccountingOnly> },
+      { path: 'expenses/new', element: <AccountingOnly><LogExpensePage /></AccountingOnly> },
+      { path: 'expenses/:id', element: <AccountingOnly><ExpenseDetail /></AccountingOnly> },
+      { path: 'reports', element: <AccountingOnly><ReportsPage /></AccountingOnly> },
       { path: 'diary', element: <DiaryPage /> },
+      { path: 'master', element: <MasterPage /> },
+      { path: 'patients/:id/cases/new', element: <CaseEditorPage /> },
+      { path: 'patients/:id/cases/:caseId', element: <CaseEditorPage /> },
       { path: 'backup', element: <BackupPage /> },
       { path: 'more', element: <MorePage /> },
       { path: '*', element: <Navigate to="/" replace /> },

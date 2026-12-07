@@ -24,7 +24,7 @@ function check(cond, msg) {
 
 async function open(browser, as, viewport, fake) {
   if (fake) fake.setUser(as);
-  fake = fake ?? createFakeSupabase({ today, as });
+  fake = fake ?? createFakeSupabase({ today, as, accounting: true });
   const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2, serviceWorkers: 'block' });
   await ctx.route('https://fake.supabase.co/**', async (route) => {
     const r = route.request();

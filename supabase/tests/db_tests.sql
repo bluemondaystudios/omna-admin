@@ -685,6 +685,69 @@ select pg_temp.ok((select r -> 'funder_reports' = 'null'::jsonb from (select bac
 select pg_temp.sign_in('00000000-0000-0000-0000-0000000000ff');
 select pg_temp.ok(not exists (select 1 from authorisation_usage(null)) and (select count(*) from funders) = 0, 'a stranger sees no funders or authorisations');
 
+-- ===== Omnacare phase 4: the patient master =====
+select pg_temp.sign_in('00000000-0000-0000-0000-00000000000c');
+select pg_temp.ok((select not use_accounting from practice_settings), 'Omnacare starts with the accounting screens switched off');
+insert into patients (first_name, last_name, phone, file_no, town, payment_type, cash_rate_cents) values ('Raju', 'Sheet', '083 100 2000', ' rb-001 ', 'Boksburg', 'cash', 65000);
+select pg_temp.ok((select file_no = 'RB-001' and town = 'Boksburg' and payment_type = 'cash' and cash_rate_cents = 65000 from patients where last_name = 'Sheet'),
+                  'a file number can be typed in at registration, with town, payment type and cash rate');
+select pg_temp.expect_error($q$ insert into patients (first_name, last_name, file_no) values ('X', 'Y', 'RB-001') $q$, 'already used');
+select pg_temp.expect_error($q$ insert into patients (first_name, last_name, payment_type) values ('X', 'Y', 'bitcoin') $q$, 'payment_type');
+reset role;
+create temp table next_no as select public.pad_number(file_prefix, (select last_value + 1 from counters where name = 'patient_file'), 5) as n from practice_settings;
+grant select on next_no to authenticated;
+set role authenticated;
+insert into patients (first_name, last_name, file_no) select 'Typed', 'Ahead', n from next_no;
+insert into patients (first_name, last_name) values ('Auto', 'After');
+select pg_temp.ok((select file_no <> (select n from next_no) from patients where last_name = 'After'), 'automatic numbers skip a number someone typed in');
+select pg_temp.expect_error($q$ update patients set file_no = 'RB-002' where last_name = 'Sheet' $q$, 'cannot be changed');
+
+-- A cash case: occupational therapy with sessions allocated and done before the system
+create temp table t_case (id uuid);
+grant all on t_case to authenticated;
+insert into t_case select save_case(null, (select id from patients where last_name = 'Sheet'),
+  '{"discipline": "occupational_therapy", "therapist_id": "00000000-0000-0000-0000-00000000000e", "start_date": "2026-01-10",
+    "session_minutes": 45, "sessions_per_week": 2, "diagnosis": "CVA, left hemiparesis", "icd10_codes": ["I69.4"],
+    "sessions_allocated": 10, "sessions_previous": 3, "commission": true, "action_note": "Chase consent form"}'::jsonb);
+select pg_temp.ok((select sessions_allocated = 10 and sessions_previous = 3 and sessions_current = 0 and sessions_total = 3 and sessions_balance = 7
+                          and pct_complete = 0 and commission and therapist_name = 'Nurse Test' and assessment_invoice = 'pending' and town = 'Boksburg'
+                   from case_overview() where id = (select id from t_case)),
+                  'a case shows sessions allocated, done before, done here, total and balance');
+select save_case((select id from t_case), (select id from patients where last_name = 'Sheet'),
+  '{"discipline": "occupational_therapy", "therapist_id": "00000000-0000-0000-0000-00000000000e", "start_date": "2026-01-10",
+    "sessions_allocated": 10, "sessions_previous": 3, "consent_on": "2026-01-10", "sos_on": "2026-01-12", "fa_on": "2026-01-15",
+    "assessment_invoice": "invoiced"}'::jsonb);
+select pg_temp.ok((select steps_done = 3 and pct_complete = 37 and assessment_invoice = 'invoiced' and action_note is null from case_overview() where id = (select id from t_case)),
+                  'the status checklist counts its dates (3 of 8 = 37%)');
+select pg_temp.expect_error($q$ select save_case(null, (select id from patients where last_name = 'Sheet'), '{"discipline": "occupational_therapy"}'::jsonb) $q$, 'already has an active occupational therapy case');
+select pg_temp.ok(save_case(null, (select id from patients where last_name = 'Sheet'), '{"discipline": "speech_therapy"}'::jsonb) is not null, 'the same patient can have a case in another discipline');
+select pg_temp.expect_error($q$ select save_case(null, (select id from patients where last_name = 'Sheet'), '{"discipline": "physiotherapy", "therapist_id": "00000000-0000-0000-0000-00000000000c"}'::jsonb) $q$, 'must be a clinician');
+select pg_temp.expect_error($q$ select save_case(null, (select id from patients where last_name = 'Sheet'), '{"action_note": "x"}'::jsonb) $q$, 'Choose the discipline');
+select pg_temp.expect_error($q$ select save_case(null, (select id from patients where last_name = 'Sheet'), '{"discipline": "physiotherapy", "action_note": "This note is far too long for the forty character box"}'::jsonb) $q$, 'action_note');
+
+-- A medical aid case with a PMB authorisation, created in the same step
+create temp table t_pmb (id uuid);
+grant all on t_pmb to authenticated;
+insert into t_pmb select save_case(null, 'a0000000-0000-0000-0000-000000000002',
+  '{"discipline": "physiotherapy", "therapist_id": "00000000-0000-0000-0000-00000000000d"}'::jsonb,
+  ('{"funder_id": "f1000000-0000-0000-0000-000000000001", "reference": "PMB-1", "valid_from": "' || (current_date - 10) || '", "valid_to": "' || (current_date + 80) || '",
+     "sessions_authorised": 12, "sessions_used_before": 2}')::jsonb);
+select pg_temp.ok((select auth_reference = 'PMB-1' and sessions_allocated = 12 and sessions_previous = 2 and sessions_total = 2 + sessions_current
+                          and sessions_balance = 12 - sessions_total and auth_status is not null and funder_name like 'Discovery%'
+                   from case_overview('a0000000-0000-0000-0000-000000000002') where id = (select id from t_pmb)),
+                  'a PMB case uses its authorisation''s numbers and dates');
+select pg_temp.ok(exists (select 1 from authorisation_usage('a0000000-0000-0000-0000-000000000002') where reference = 'PMB-1'), 'the authorisation also shows with the others (warnings, funder reports)');
+select save_case((select id from t_pmb), 'a0000000-0000-0000-0000-000000000002', '{"discipline": "physiotherapy"}'::jsonb,
+  ('{"funder_id": "f1000000-0000-0000-0000-000000000001", "reference": "PMB-1A", "valid_from": "' || (current_date - 10) || '", "valid_to": "' || (current_date + 80) || '", "sessions_authorised": 15}')::jsonb);
+select pg_temp.ok((select count(*) = 1 and min(reference) = 'PMB-1A' and min(sessions_authorised) = 15 from authorisations where patient_id = 'a0000000-0000-0000-0000-000000000002' and reference like 'PMB-1%'),
+                  'editing the case updates the same authorisation');
+select pg_temp.expect_error($q$ delete from cases where true $q$, 'permission denied');
+select pg_temp.ok(public.is_clinical_kind('clinical_info_sheet') and not public.is_clinical_kind('authorisation_letter') and not public.is_clinical_kind('ma_application'),
+                  'clinical information sheets are clinical; authorisation letters and applications are administrative');
+select pg_temp.sign_in('00000000-0000-0000-0000-0000000000ff');
+select pg_temp.ok(not exists (select 1 from case_overview()) and (select count(*) from cases) = 0, 'a stranger sees no cases');
+select pg_temp.expect_error($q$ select save_case(null, 'a0000000-0000-0000-0000-000000000002', '{"discipline": "physiotherapy"}'::jsonb) $q$, 'Not allowed');
+
 -- ===== Deactivated staff lose access =====
 reset role;
 update public.staff set active = false where user_id = '00000000-0000-0000-0000-00000000000e';

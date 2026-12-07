@@ -3,7 +3,7 @@ import { requireSupabase } from './supabase';
 import { searchTerms } from './search';
 import { compressPhoto } from './images';
 import { extensionFor, MAX_UPLOAD_BYTES } from './documentKinds';
-import type { AuthorisationInput, AuthorisationUsage, Funder, FunderReport } from './types';
+import type { AuthorisationInput, AuthorisationUsage, CaseAuthInput, CaseInput, CaseRow, Funder, FunderReport } from './types';
 import type { ActionInput, CaseConference, LetterKind, LetterTextKey, MyAction, Referrer, ReportLetter } from './types';
 import type { Exercise, HomeProgramme, MeasureInput, PlanStatus, ProgrammeItem, TreatmentPlan } from './types';
 import type { AccessLogEntry, Appointment, BillingItem, Expense, Claim, ClinicalNote, ClinicalRecord, DocumentKind, Encounter, InvoiceBalance, InvoiceLine, InvoiceWithDetails, Membership, Patient, PatientDocument, Payment, PracticeSettings, Scheme, StaffMember } from './types';
@@ -13,7 +13,7 @@ import { receiptPath } from './receipts';
 import type { StaffRole } from './roles';
 
 const PATIENT_COLUMNS =
-  'id,file_no,first_name,last_name,preferred_name,id_number,passport_no,date_of_birth,sex,phone,alt_phone,email,address,language,next_of_kin_name,next_of_kin_phone,next_of_kin_relationship,admin_notes,referrer_id,archived,created_at,updated_at';
+  'id,file_no,first_name,last_name,preferred_name,id_number,passport_no,date_of_birth,sex,phone,alt_phone,email,address,language,next_of_kin_name,next_of_kin_phone,next_of_kin_relationship,admin_notes,referrer_id,town,payment_type,cash_rate_cents,archived,created_at,updated_at';
 
 // ---------------------------------------------------------------------------
 // Patients
@@ -58,7 +58,7 @@ export function usePatient(id: string | undefined) {
   });
 }
 
-export type PatientInput = Omit<Patient, 'id' | 'file_no' | 'archived' | 'created_at' | 'updated_at'>;
+export type PatientInput = Omit<Patient, 'id' | 'file_no' | 'archived' | 'created_at' | 'updated_at'> & { file_no?: string | null };
 
 export function useSavePatient() {
   const qc = useQueryClient();
@@ -1296,6 +1296,43 @@ export function useCheckIn() {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['appointments'] });
       void qc.invalidateQueries({ queryKey: ['encounters'] });
+    },
+  });
+}
+
+/** Are the accounting screens (billing, expenses, reports and tax pack) in use? Off for Omnacare. Hidden until known. */
+export function useAccounting(): boolean {
+  return useSettings().data?.use_accounting ?? false;
+}
+
+// ---------------------------------------------------------------------------
+// The patient master: cases (phase 4, migration 0016)
+// ---------------------------------------------------------------------------
+
+/** Every case (or one patient's) with sessions, authorisation and checklist, from case_overview(). */
+export function useCases(patientId: string | null = null) {
+  return useQuery({
+    queryKey: ['cases', patientId ?? 'all'],
+    queryFn: async () => {
+      const { data, error } = await requireSupabase().rpc('case_overview', { p_patient_id: patientId });
+      if (error) throw error;
+      return (data as CaseRow[]).map((r) => ({ ...r, cash_rate_cents: r.cash_rate_cents == null ? null : Number(r.cash_rate_cents), sessions_per_week: r.sessions_per_week == null ? null : Number(r.sessions_per_week) }));
+    },
+  });
+}
+
+/** Creates or updates a case; with auth, also its PMB authorisation (in the same step). Returns the case id. */
+export function useSaveCase() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (v: { id?: string; patientId: string; values: CaseInput; auth: CaseAuthInput | null }) => {
+      const { data, error } = await requireSupabase().rpc('save_case', { p_id: v.id ?? null, p_patient_id: v.patientId, p: v.values, p_auth: v.auth });
+      if (error) throw error;
+      return data as string;
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['cases'] });
+      void qc.invalidateQueries({ queryKey: ['authorisations'] });
     },
   });
 }

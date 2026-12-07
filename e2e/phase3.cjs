@@ -31,7 +31,7 @@ fs.writeFileSync(MIT, 'ICD10_3_Code,ICD10_Code,WHO_Full_Desc,Valid_ICD10_Clinica
   'R51,R51,Headache,Y,Y,\n');
 
 async function open(browser, as, viewport) {
-  const fake = createFakeSupabase({ today, as });
+  const fake = createFakeSupabase({ today, as, accounting: true });
   const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2, serviceWorkers: 'block', acceptDownloads: true });
   await ctx.route('https://fake.supabase.co/**', async (route) => {
     const r = route.request();

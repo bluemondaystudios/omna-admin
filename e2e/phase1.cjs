@@ -218,7 +218,7 @@ async function noSideScroll(page, where) {
   check((await rec.page.getByRole('heading', { name: 'Clinical record' }).count()) === 0, 'reception does not see the clinical record section');
   await rec.page.locator('section', { has: rec.page.getByRole('heading', { name: 'Documents' }) }).getByRole('button', { name: '+ Add' }).click();
   const options = await rec.page.getByLabel('What is it?').locator('option').allTextContents();
-  check(options.join(',') === 'ID or passport,Medical aid card,Consent form,Other (admin)', 'reception can only add administrative documents');
+  check(options.join(',') === 'ID or passport,Medical aid card,Consent form,Authorisation letter,Medical aid application,Other (admin)', 'reception can only add administrative documents');
   await rec.page.waitForTimeout(300);
   await rec.page.screenshot({ path: `${OUT}/p1-phone-09-reception-upload.png` });
   check(rec.errors.length === 0, 'no page errors for reception');

@@ -6,6 +6,7 @@ import { useSavePatient } from '../../lib/api';
 import { friendlyError } from '../../lib/supabase';
 import { useOnline } from '../../lib/useOnline';
 import { parseSaId } from '../../lib/saId';
+import { centsToDecimal, parseZAR } from '../../lib/money';
 import type { Patient } from '../../lib/types';
 import { Field } from '../../ui/Field';
 import { ActionBar } from '../../ui/ActionBar';
@@ -41,6 +42,11 @@ const schema = z
     next_of_kin_relationship: optional(50),
     admin_notes: optional(1000),
     referrer_id: z.string().transform((v) => (v === '' ? null : v)),
+    file_no: optional(30),
+    town: optional(80),
+    payment_type: z.enum(['', 'medical_aid', 'cash', 'eft']).transform((v) => (v === '' ? null : v)),
+    cash_rate: z.string().trim().refine((v) => v === '' || (parseZAR(v) ?? -1) >= 0, 'Enter the rate as an amount, e.g. 650 or 650.00')
+      .transform((v) => (v === '' ? null : parseZAR(v))),
   })
   .refine((v) => v.phone || v.alt_phone || v.email, { path: ['phone'], message: 'Add at least a phone number or an email, so the practice can reach them' });
 
@@ -72,6 +78,10 @@ export function PatientForm({ patient, prefill, onSaved }: { patient?: Patient; 
       next_of_kin_relationship: blank(patient?.next_of_kin_relationship),
       admin_notes: blank(patient?.admin_notes),
       referrer_id: blank(patient?.referrer_id),
+      file_no: '',
+      town: blank(patient?.town),
+      payment_type: patient?.payment_type ?? '',
+      cash_rate: patient?.cash_rate_cents == null ? '' : centsToDecimal(patient.cash_rate_cents),
     },
   });
   const e = formState.errors;
@@ -92,11 +102,19 @@ export function PatientForm({ patient, prefill, onSaved }: { patient?: Patient; 
       noValidate
       onSubmit={handleSubmit(async (values) => {
         let saved: Patient | undefined;
-        if (await attempt(async () => (saved = await save.mutateAsync({ id: patient?.id, ...values })))) onSaved(saved!);
+        const { cash_rate, file_no, ...rest } = values;
+        // A file number can only be typed in when registering; left empty, the database gives the next one
+        const row = { ...rest, cash_rate_cents: cash_rate, ...(patient ? {} : { file_no }) };
+        if (await attempt(async () => (saved = await save.mutateAsync({ id: patient?.id, ...row })))) onSaved(saved!);
       })}
     >
       <fieldset className="fieldset card">
         <legend>Patient</legend>
+        {!patient ? (
+          <Field id="p-file" label="File number" optional error={e.file_no?.message} hint="Leave empty for the next number. It can't be changed later.">
+            <input id="p-file" className="input" autoComplete="off" autoCapitalize="characters" {...register('file_no')} />
+          </Field>
+        ) : null}
         <div className="row-2">
           <Field id="p-first" label="First name" error={e.first_name?.message}>
             <input id="p-first" className="input" autoComplete="off" autoFocus={!patient} {...register('first_name')} />
@@ -145,6 +163,9 @@ export function PatientForm({ patient, prefill, onSaved }: { patient?: Patient; 
         <Field id="p-address" label="Address" optional>
           <textarea id="p-address" className="input" rows={2} {...register('address')} />
         </Field>
+        <Field id="p-town" label="Town" optional>
+          <input id="p-town" className="input" autoComplete="off" {...register('town')} />
+        </Field>
         <Field id="p-lang" label="Preferred language" optional>
           <input id="p-lang" className="input" autoComplete="off" list="languages" {...register('language')} />
           <datalist id="languages">
@@ -171,6 +192,23 @@ export function PatientForm({ patient, prefill, onSaved }: { patient?: Patient; 
       </fieldset>
 
       <fieldset className="fieldset card">
+        <legend>Payment</legend>
+        <div className="row-2">
+          <Field id="p-paytype" label="Payment type" optional>
+            <select id="p-paytype" className="input" {...register('payment_type')}>
+              <option value="">Not recorded</option>
+              <option value="medical_aid">Medical aid</option>
+              <option value="cash">Cash</option>
+              <option value="eft">EFT</option>
+            </select>
+          </Field>
+          <Field id="p-rate" label="Cash rate (R per session)" optional error={e.cash_rate?.message}>
+            <input id="p-rate" className="input" inputMode="decimal" autoComplete="off" {...register('cash_rate')} />
+          </Field>
+        </div>
+      </fieldset>
+
+      <fieldset className="fieldset card">
         <legend>Referral</legend>
         <Field id="p-referrer" label="Referred by" optional hint="The doctor or practitioner who sent them">
           <ReferrerPicker id="p-referrer" value={watch('referrer_id')} onChange={(v) => setValue('referrer_id', v, { shouldDirty: true })} />
@@ -186,7 +224,7 @@ export function PatientForm({ patient, prefill, onSaved }: { patient?: Patient; 
 
       {save.isError ? (
         <p className="alert alert-error" role="alert">
-          Couldn't save. {/patients_id_number_key/.test(String(save.error?.message)) ? 'Another patient already has this ID number. Search for them instead.' : friendlyError(save.error)}
+          Couldn't save. {/patients_id_number_key/.test(String(save.error?.message)) ? 'Another patient already has this ID number. Search for them instead.' : /patients_file_no_key/.test(String(save.error?.message)) ? 'Another patient already has this file number.' : friendlyError(save.error)}
         </p>
       ) : null}
 
